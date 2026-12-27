@@ -39,12 +39,12 @@ The working hypothesis is that C++ teams will try a replacement when it solves a
 | Project and evidence | Experiment and decision |
 |---|---|
 | **Pitaya** · [Release report](https://github.com/topfreegames/libpitaya-cluster/pull/86) and [client 0.15.4](https://github.com/etcd-cpp-apiv3/etcd-cpp-apiv3/blob/v0.15.4/src/SyncClient.cpp#L958) | The team observed about two minutes of waiting on revoke during an outage. Its dependency omits the timeout on this path. Blackhole traffic after lease grant, measure shutdown and verify no false success. |
-| **NIXL** · [Read/watch race](https://github.com/ai-dynamo/nixl/pull/2755) and [backend](https://github.com/ai-dynamo/nixl/blob/main/src/core/nixl_etcd_metadata_backend.cpp) | Recreate a deletion between read and subscription. Compare with their existing fix. Measure threads, memory and delivery latency as the number of watched peers grows. |
-| **xLLM** · [Build changes](https://github.com/xLLM-AI/xllm/pull/3103) and [lease recovery](https://github.com/xLLM-AI/xllm/pull/1078) | Build a static position-independent client using an existing package toolchain. Test relocation, authentication and loss of registration. Count required patches and build steps. |
+| **NIXL** · PR #2755 and `src/core/nixl_etcd_metadata_backend.cpp` | Recreate a deletion between read and subscription. Compare with their existing fix. Measure threads, memory and delivery latency as the number of watched peers grows. |
+| **xLLM** · Build changes (PR #3103) and lease recovery (PR #1078) | Build a static position-independent client using an existing package toolchain. Test relocation, authentication and loss of registration. Count required patches and build steps. |
 
 ### What other projects teach us
 
-[FastRG](https://github.com/FastResidentialGateway/fastrg-node/pull/231) guarded against a completion callback surviving its owner. Keep its teardown pattern as a sanitizer regression. [Mooncake](https://github.com/kvcache-ai/Mooncake/pull/188) adopted a Go wrapper partly to simplify installation. A package that forces another full gRPC build risks losing that audience.
+[FastRG](https://github.com/FastResidentialGateway/fastrg-node/pull/231) guarded against a completion callback surviving its owner. Keep its teardown pattern as a sanitizer regression. Mooncake (PR #188) adopted a Go wrapper partly to simplify installation. A package that forces another full gRPC build risks losing that audience.
 
 The [incumbent tracker](https://github.com/etcd-cpp-apiv3/etcd-cpp-apiv3/issues/315) contains a request for maintenance. Compare against both the released client and a pinned upstream revision. Record where the newer revision already fixes a problem.
 
