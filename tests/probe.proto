@@ -1,0 +1,5 @@
+syntax = "proto3";
+package package_test;
+
+message Ping { uint32 id = 1; }
+service Probe { rpc Echo(Ping) returns (Ping); }

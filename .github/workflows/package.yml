@@ -1,0 +1,57 @@
+name: Client package
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 15
+    steps:
+      - name: Install pinned baseline toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git g++ cmake ninja-build pkg-config libgrpc++-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc libssl-dev zlib1g-dev
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install and relocate static and shared packages
+        run: |
+          bash tests/package.sh -DBUILD_SHARED_LIBS=OFF
+          bash tests/package.sh -DBUILD_SHARED_LIBS=ON
+      - name: Check lifecycle and reactor under sanitizers
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          cmake --build build --parallel 2
+          ctest --test-dir build --repeat until-fail:10 --output-on-failure --no-tests=error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build with Apple Clang and platform packages
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install grpc protobuf ninja
+          export CMAKE_PREFIX_PATH="$(brew --prefix):$(brew --prefix openssl@3)"
+          bash tests/package.sh -DETCD_USE_SYSTEM_VERSIONS=ON -DBUILD_SHARED_LIBS=ON
+
+  ownership:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/proof"
+          "$RUNNER_TEMP/proof/bin/pip" install z3-solver==4.13.3.0
+          "$RUNNER_TEMP/proof/bin/python" verification/ownership.py
