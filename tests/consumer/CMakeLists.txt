@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(consumer LANGUAGES CXX)
+enable_testing()
+find_package(etcdClient CONFIG REQUIRED)
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE etcd::client)
+target_compile_definitions(consumer PRIVATE REQUESTED_STD=${CMAKE_CXX_STANDARD})
+add_test(NAME installed-client COMMAND consumer)
