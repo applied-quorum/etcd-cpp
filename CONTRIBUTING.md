@@ -1,9 +1,30 @@
 # Contributing
 
-Start with a reproducible use case or issue. For behavior, dependency, protocol or governance changes, copy the [RFC template](docs/rfcs/TEMPLATE.md) into a numbered file and propose it by pull request. Record decisions in docs/adr. Include a saved failing trace for concurrency fixes where possible.
+Choose a [backlog item](BACKLOG.md) and discuss the intended outcome in its
+issue. Branch from `master` and open a focused pull request. Run the
+[local checks](README.md) and document the workload and limits of your tests.
+Keep build output in `build/`. Use synthetic data and remove secrets from logs.
 
-Use the PR as the authoritative review thread. Announce major proposals on the developer list and allow seven days for initial review. Record dissent and seek a second reviewer. Until independent maintainers join, label founder decisions provisional. Defer unresolved breaking changes.
+## Contribution rights
 
-Proposed governance after launch: nominate regular reviewers publicly based on technical judgment, tests and constructive participation. Record consent, affiliation and a reasoned maintainer decision before granting access. Recuse conflicted reviewers. Publish any role changes and provide a handover path.
+Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+For each new contribution, use `git commit -s` only if you can make that
+certification yourself. Reviewers check the Signed-off-by trailer on each
+contributor commit. The sign-off records your name and email in Git history.
+Do not sign for another person.
 
-Apache-2.0 is the proposed license. Confirm authority to contribute and preserve upstream notices. Do not submit confidential code, production logs or credentials.
+Contribute code under [Apache-2.0](LICENSE) and documentation under
+[CC BY 4.0](LICENSE-docs). Identify original sources, modifications and
+license terms when importing material. Preserve required third-party notices.
+
+## Review
+
+Link the issue, explain expected failure behavior and include test evidence.
+For concurrency fixes, include a failing schedule or sanitized replay trace.
+Propose significant API, protocol, dependency and governance changes with
+the [RFC template](docs/rfcs/TEMPLATE.md). Allow seven days for initial RFC
+feedback. Record the resulting decision in docs/adr and link the review.
+Defer unresolved breaking changes.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md) and use the
+[security policy](SECURITY.md) for sensitive reports.

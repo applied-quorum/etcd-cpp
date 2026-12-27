@@ -1,12 +1,39 @@
 name: Repository checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [master]
+  pull_request:
 permissions:
   contents: read
 jobs:
   docs:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - run: python3 tools/check.py
+  watch-model:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, compiler: g++, standard: 17}
+          - {os: ubuntu-latest, compiler: clang++, standard: 20}
+          - {os: macos-latest, compiler: clang++, standard: 23}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and run the watch model
+        env:
+          CXX: ${{ matrix.compiler }}
+          STD: ${{ matrix.standard }}
+        run: |
+          "$CXX" -std=c++"$STD" -O1 -g -Wall -Wextra -Werror -pedantic \
+            -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -fno-omit-frame-pointer tests/watch_replay.cpp -o "$RUNNER_TEMP/watch"
+          "$RUNNER_TEMP/watch"

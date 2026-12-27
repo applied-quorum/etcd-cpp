@@ -24,9 +24,9 @@ Build a small, reliable client for the etcd v3 API. A C++17 application should b
 | 02–04 | Which downstream problems justify the work? Who can build and use it? |
 | 05–08 | How do requests, watches, leases and resource limits work? |
 | 09–11 | How do we discover failures and measure improvements? |
-| 12–14 | How do we ship, govern the work and choose a long-term home? |
+| 12–14 | How do we ship, govern the work and maintain the client? |
 
-**Status.** This document records design intent. All numerical goals, platforms and schedules are provisional. No implementation, benchmark result, proof or foundation affiliation is claimed. Section numbers match the PDF pages.
+**Status.** This document records design intent. All numerical goals, platforms and schedules are provisional. No implementation, benchmark result, proof or foundation affiliation is claimed.
 
 ---
 
