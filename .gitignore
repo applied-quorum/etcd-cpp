@@ -1,0 +1,11 @@
+.DS_Store
+build/
+cmake-build-*/
+.cache/
+*.o
+*.log
+.env*
+*.pem
+*.key
+private/
+__pycache__/
