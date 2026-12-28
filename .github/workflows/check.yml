@@ -37,3 +37,27 @@ jobs:
             -fsanitize=address,undefined -fno-sanitize-recover=all \
             -fno-omit-frame-pointer tests/watch_replay.cpp -o "$RUNNER_TEMP/watch"
           "$RUNNER_TEMP/watch"
+  cancellation-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check cancellation and detect the queued callback regression
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/ptool" P --version 3.1.0
+          export PATH="$RUNNER_TEMP/ptool:$PATH"
+          bash verification/cancellation/check.sh
+  cancellation-tsan:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run cancellation reference under ThreadSanitizer
+        run: |
+          clang++ -std=c++20 -pthread -O1 -g -Wall -Wextra -Werror -fsanitize=thread \
+            verification/cancellation/reference.cpp -o "$RUNNER_TEMP/cancellation"
+          "$RUNNER_TEMP/cancellation"

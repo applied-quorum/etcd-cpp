@@ -1,30 +1,88 @@
 # RFC 0001 · Cancellation and drain
 
-**Draft for review.** Tracks [D01](https://github.com/the123saurav/etcd-cpp/issues/7). See [ADR 0002](../adr/0002-execution.md) for execution options.
+**Ready for review** · [D01](https://github.com/the123saurav/etcd-cpp/issues/7) · [Execution model](../adr/0002-execution.md)
 
-## Problem
+A cancellation request alone cannot tell an application when it can free callback
+state. A blocking destructor can deadlock inside its own callback. This contract
+applies to future cancellable handles. The installed client currently owns a channel.
 
-An application cannot safely free callback-owned state based only on a cancellation request. A blocking destructor can deadlock if called inside its own callback.
+## Unary decision
 
-## Proposal
+Reserve one terminal notification before accepting an asynchronous call. Serialize
+dispatch, completion, cancellation and timeout per operation. At each decision,
+preserve any committed result first. Otherwise sample the monotonic clock under
+the same synchronization. At or beyond the absolute deadline, commit expiry,
+even when the timer is late. Before the deadline use the following rules.
 
-Cancellation is an idempotent request. Its effect depends on which transition wins.
+| Event while pending | Effect |
+| --- | --- |
+| Dispatch | Mark the attempt as possibly sent before handing it to the transport. |
+| Cancellation | Commit cancellation. Suppress dispatch if possible, otherwise request transport cancellation. |
+| Current attempt completes | Commit its result. |
+| Early timer or stale completion | Leave the result pending. Release only the old attempt's resources when safe. |
 
-- **Unary call.** The operation arbitrates dispatch, cancellation, deadline and completion locally. A cancel that wins before dispatch prevents the send. Once dispatch is possible, cancellation alone cannot establish whether a write took effect. Check the absolute deadline when deciding the result. Preserve a previously committed outcome and the single reserved terminal notification.
-- **Subscription.** The serialized owner stops admitting new events when it processes cancellation. Count admitted callbacks before enqueueing them and until they return, including exceptional exits. A queued callback may still start. A late stream event cannot reopen admission.
-- **Drain.** Success requires closed callback admission and zero outstanding reservations, queued tasks or running callbacks for the handle. A call that would wait on itself returns `WouldDeadlock`. If the drain budget expires first, return `Incomplete`. Captured references must remain valid until quiescence is established.
-- **Reclamation.** Callback drain and transport completion are independent. Each attempt retains its context, buffers and reactor until the transport finishes using them. Only the last release permits reuse. This rule applies even with no dedicated runtime thread.
+A committed outcome prevents further dispatch. Publish an owning result before
+waking a waiter or posting the single reserved callback. Invoke user code outside
+locks and transport reactions. After possible dispatch, a local timeout or
+cancellation leaves the effect of a mutation unknown. Never infer rollback.
 
-For example, a caller cancels after dispatch and the terminal notification runs. Drain may now succeed even though the transport has yet to deliver its final reaction. That reaction releases the old attempt without notifying the user again.
+## Subscription and handle lifetime
 
-## Alternatives and cost
+The serialized owner closes admission when it processes cancellation or shutdown.
+Reserve each callback before enqueueing it. Queued callbacks can still start.
+A late event or reconnect cannot reopen a closed subscription. Account for
+exceptional callback exits and release each reservation exactly once.
 
-Always joining in the destructor can block an I/O thread. Detaching callbacks transfers lifetime hazards to users. The proposed approach needs generation checks, outstanding callback accounting and a reserved completion slot.
+Cancellation is idempotent. Destroying the owning handle requests cancellation
+without joining. A caller needing quiescence must retain the handle and explicitly
+drain before destruction. A scoped joining helper is deferred.
+
+## Drain
+
+Drain observes progress independently of cancellation. For unary calls admission
+closes after the terminal slot is reserved. For subscriptions, request cancellation
+first to stop ongoing admission. Evaluate these conditions in order.
+
+1. Return `Drained` if admission is closed and no callback remains reserved,
+   queued or running. No callback for this handle can start afterward.
+2. Return `WouldDeadlock` if waiting requires this callback or the calling
+   executor's occupied progress capacity.
+3. Return `Incomplete` if the separate drain budget has expired.
+4. Otherwise wait for progress or budget expiry and recheck.
+
+Until successful drain, the delivery owner retains callback storage and captures.
+Callers must keep borrowed objects alive through the last callback. Drain is
+optional for internal cleanup. The transport retains its context, buffers and
+reactor through final use, even after callback drain. Early return requires
+independently owned storage. A late final reaction cleans up without delivering
+another result. Reuse requires the last reference to be released.
+
+## Review log
+
+- 2026-12-27 · Chose deadline precedence at the decision point and cancellation
+  on handle destruction. A callback may destroy its own handle safely.
+- 2026-12-27 · Rejected counting only running callbacks. In the faulty P model,
+  cancellation posts a terminal callback, then drain succeeds before it starts.
+  Preserve the reservation from acceptance through callback return.
+- Pending maintainer agreement and [E01](https://github.com/the123saurav/etcd-cpp/issues/1)
+  evidence review. Transport integration and executor progress remain separate work.
 
 ## Verification
 
-Cancel before dispatch, while queued, during a callback, during reconnect and after terminal completion. Race a timeout against final completion. Simulate late events, then run the same cases under TSan. Require a single terminal outcome and no callback after successful drain.
+With .NET 8 and P 3.1.0 on PATH, run `bash verification/cancellation/check.sh`
+from the repository root. The [P model](../../verification/cancellation/Cancellation.p)
+samples 1,000 schedules each for a unary call and a bounded subscription with
+seed 7. The negative control must produce the specific false-drain assertion.
+Progress assumes eventual transport completion and callback return.
 
-## Migration and open decision
+The [C++ reference](../../verification/cancellation/reference.cpp) runs via
+`ctest --test-dir build -R cancellation --output-on-failure` after building.
+It enumerates 180 orders of dispatch, finish, cancellation, virtual deadline,
+timer and delivery probe, with finish after dispatch and timer after deadline.
+It also checks exceptional return, subscription accounting and a real-thread
+race under the separate ThreadSanitizer job.
 
-A caller need not invoke drain for completed operations to be reclaimed. Decide whether handle destruction requests cancellation alone and whether to offer a separate scoped join helper. Reject any solution that waits on the calling executor.
+These bounded checks cover the reference rules. They do not prove the gRPC
+implementation, executor progress, generation reuse or retry correctness.
+The [deterministic scheduler](https://github.com/the123saurav/etcd-cpp/issues/9)
+will need to exercise production transitions with delayed and stalled work.
