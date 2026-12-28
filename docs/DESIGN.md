@@ -197,7 +197,7 @@ Account for [gRPC transparent retries](https://grpc.io/docs/guides/retry/). Disa
 
 | Event | Required behavior |
 |---|---|
-| History compacted | Emit ResyncRequired. A cache helper may replace state from a fresh snapshot. Intermediate events cannot be reconstructed. |
+| History compacted | Emit ResyncRequired. A cache helper may replace state from a fresh snapshot. A [single-key gap report](watch-gap.md) can establish some facts about missing events. Keep inferred facts separate from replay. |
 | Slow handler or full queue | Bound queued bytes and events. Stop the affected subscription with an explicit recoverable error before dropping data. Preserve unrelated watches. |
 | Cancel during reconnect | Invalidate pending creates. An old stream ID cannot revive a cancelled subscription. |
 | Ambiguous delivery | Allow documented replay. Applications with external effects need idempotency or durable acknowledgement. |

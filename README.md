@@ -27,6 +27,13 @@ The model compares a stale cache with a replay that applies both changes
 from revision 42. It also checks that a compacted cursor signals a new
 snapshot. It runs offline. Real cluster experiments are tracked separately.
 
+## Analyze a disconnected interval
+
+The [C++17 watch gap helper](docs/watch-gap.md) compares two snapshots of a
+single key. It reports possible mutation counts, uninterrupted presence and
+whether the event sequence for that key is uniquely determined. The helper
+runs offline and never delivers inferred events.
+
 ## Where to start
 
 - [Experiments](MOTIVATION.md) and [roadmap with issue links](BACKLOG.md)

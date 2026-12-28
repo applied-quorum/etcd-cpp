@@ -1,4 +1,5 @@
 #include <etcd/client.hpp>
+#include <etcd/watch_gap.hpp>
 
 #include <stdexcept>
 #include <string>
@@ -29,6 +30,8 @@ bool rejected(std::string_view host, int port) {
 }
 
 int main() {
+  const auto gap = etcd::analyze_watch_gap({1, "k", 10, {}}, {1, "k", 12, {}});
+  if (!gap || gap->mutations.contains(1) || !gap->mutations.contains(2)) return 10;
   for (auto host : {"", ".x", "x.", "a..b", "-a", "a-", "http://host",
                     "host:80", "a b", "unix:/tmp/socket", "[::1]", "user@host"})
     if (!rejected(host, 2379)) return 1;
