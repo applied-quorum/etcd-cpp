@@ -238,6 +238,8 @@ The zero-allocation goal applies to selected warmed-up core paths. Report gRPC, 
 
 ## 09 · Deterministic simulation testing
 
+See the [deadline regression and replay instructions](../verification/dst/README.md) for the first executable scenario.
+
 Exercise the same C++ state transitions in both runtimes. Simulate RPC dispatch, completion, timeout and failure before expanding protocol behavior. Keep real gRPC, TLS, kernel timing and thread races in separate integration tests.
 
 | Input | Deterministic substitute |

@@ -21,3 +21,9 @@ target_compile_features(cancellation PRIVATE cxx_std_20)
 target_link_libraries(cancellation PRIVATE Threads::Threads)
 add_test(NAME cancellation COMMAND cancellation)
 set_tests_properties(cancellation PROPERTIES TIMEOUT 30)
+
+add_executable(deadline_dst ../verification/dst/deadline.cpp)
+target_compile_features(deadline_dst PRIVATE cxx_std_20)
+add_test(NAME deadline_dst COMMAND deadline_dst
+  "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/deadline.trace")
+set_tests_properties(deadline_dst PROPERTIES TIMEOUT 30)

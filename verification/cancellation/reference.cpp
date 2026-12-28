@@ -1,4 +1,6 @@
 // Executable reference for RFC 0001. One attempt and one reserved completion.
+#include "../../src/unary_decision.hpp"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -12,7 +14,8 @@ namespace {
   std::fprintf(stderr, "line %d: %s\n", __LINE__, #expr); std::abort(); \
 } } while (false)
 
-enum class Result { pending, success, cancelled, expired };
+using Decision = etcd::detail::UnaryDecision;
+using Result = Decision::Result;
 enum class Drain { pending, drained, would_deadlock, incomplete };
 
 // Access only under the operation lock or from the stream owner.
@@ -41,14 +44,13 @@ struct Admission {
 class Call {
   std::mutex mutex;
   Admission callbacks;
-  bool deadline_reached = false;
-  bool in_flight = false;
+  Decision::Time now{};
+  Decision decision{Decision::Time{} + std::chrono::seconds(1)};
   bool started = false;
-  Result result = Result::pending;
 
-  void decide(Result candidate) {
-    if (result == Result::pending)
-      result = deadline_reached ? Result::expired : candidate;
+  void apply(Decision::Input input) {
+    std::lock_guard lock(mutex);
+    decision.step(input, now);
   }
 
  public:
@@ -57,33 +59,14 @@ class Call {
     callbacks.closed = true;
   }
 
-  void dispatch() {
-    std::lock_guard lock(mutex);
-    if (result != Result::pending || in_flight) return;
-    if (deadline_reached) decide(Result::expired);
-    else in_flight = true;
-  }
+  void dispatch() { apply(Decision::Input::dispatch); }
+  void timeout() { apply(Decision::Input::timer); }
+  void cancel() { apply(Decision::Input::cancel); }
+  void finish() { apply(Decision::Input::finish); }
 
   void tick() {
     std::lock_guard lock(mutex);
-    deadline_reached = true;
-  }
-
-  void timeout() {
-    std::lock_guard lock(mutex);
-    if (deadline_reached) decide(Result::expired);
-  }
-
-  void cancel() {
-    std::lock_guard lock(mutex);
-    decide(Result::cancelled);
-  }
-
-  void finish() {
-    std::lock_guard lock(mutex);
-    if (!in_flight) return;
-    in_flight = false;
-    decide(Result::success);
+    now += std::chrono::seconds(1);
   }
 
   template<class Callback>
@@ -91,9 +74,9 @@ class Call {
     Result value;
     {
       std::lock_guard lock(mutex);
-      if (started || result == Result::pending) return false;
+      if (started || decision.result() == Result::pending) return false;
       started = true;
-      value = result;
+      value = decision.result();
     }
     struct Release {
       Call& call;
@@ -113,7 +96,7 @@ class Call {
 
   bool reclaimable() {
     std::lock_guard lock(mutex);
-    return !in_flight && callbacks.poll() == Drain::drained;
+    return !decision.in_flight() && callbacks.poll() == Drain::drained;
   }
 };
 

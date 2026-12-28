@@ -1,0 +1,3 @@
+dst-v1 unary-v1 seed 3 response_ns 100000000 timer_ns 100000000 cancel_ns 100000000 stale_clock 1 inputs
+1 ns 0 draw 10307413207671831467 ready 1/dispatch event dispatch parent 0 result pending flight 1 reserved 1 running 0 drained 0
+3 ns 100000000 draw 3611203882987592167 ready 2/timer 3/reply event reply parent 1 result success flight 0 reserved 1 running 0 drained 0 FAIL success_at_or_after_deadline
