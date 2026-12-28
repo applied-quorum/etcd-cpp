@@ -1,6 +1,6 @@
 # Native C++ client for etcd
 
-**Engineering design · Draft 0.1 · 26 December 2026**
+**Engineering design · Draft 0.2 · 27 December 2026**
 
 Build a small, reliable client for the etcd v3 API. A C++17 application should be able to watch a prefix, survive a reconnect and shut down within a deadline without owning a network thread per key. C++20 and C++23 callers should share the same engine.
 
@@ -12,7 +12,7 @@ Build a small, reliable client for the etcd v3 API. A C++17 application should b
 |---|---|
 | Language | C++17 core headers, C++20 implementation, optional coroutine headers. Test consumers in all three modes. |
 | Wire protocol | Native etcd v3 over gRPC C++ and Protobuf. Isolate both libraries in a replaceable adapter. |
-| Runtime | Asynchronous state machines with serialized ownership, bounded queues and explicit cancellation. |
+| Runtime | Direct unary dispatch, serialized watch and lease state, bounded admission and pluggable execution. |
 | Verification | P models, deterministic simulation of the production core, real cluster tests and selected Lean proofs. |
 | Distribution | CMake package and pkg-config first. Provide Conan and vcpkg recipes after consumer tests pass. |
 | Adoption | Prioritize Pitaya shutdown, NIXL watch scaling and xLLM packaging. No migration commitments yet. |
@@ -63,9 +63,9 @@ Publish reproducible cases in MOTIVATION.md. Separate reported symptoms, locally
 | Rule | What reviewers should look for |
 |---|---|
 | Bound resources | Each queue has a byte cap, item cap and overflow behavior. Each admitted operation owns enough capacity to report its terminal result. |
-| Preallocate selectively | Reserve per-client pools at startup for measured hot paths. Account for idle memory. Avoid global fixed arrays sized for the largest deployment. |
+| Allocate on demand | Bound outstanding bytes and items. Start with ordinary allocation. Require profiling evidence before pooling. |
 | Make ownership visible | Prefer values, RAII and unique ownership. Document shared lifetimes for in-flight RPCs. Never detach a thread to escape a shutdown race. |
-| Serialize state changes | Assign one logical owner per request, watch and lease. Dispatch user callbacks separately. Never hold an internal lock while invoking user code. |
+| Coordinate state changes | Resolve unary races per operation. Serialize stream and lease transitions per logical owner. Never invoke user code under an internal lock. |
 | Expose uncertainty | Timeouts describe what the caller knows. A server may already have applied a write. Return the ambiguity explicitly. |
 | Make failures replayable | Inject time, randomness, transport completions and scheduling. Report trace identifiers and operation generations. |
 | Measure before tuning | Establish a baseline before adding lock-free structures, custom allocators, zero-copy views or a bespoke transport. |
@@ -115,30 +115,30 @@ Only gRPC C++ and Protobuf are direct production dependencies. Track Abseil, TLS
 
 ## 05 · Runtime architecture
 
-The client owns protocol state. The transport owns wire encoding, channels and gRPC object lifetimes. Both the simulator and real transport deliver the same typed events to the core.
+The [execution decision](adr/0002-execution.md) separates the common unary path from state that spans events. The transport owns wire encoding, channels and RPC lifetimes. Production and simulation deliver equivalent events to the protocol core.
 
 ```mermaid
 flowchart TD
-    A[Blocking and callback API] --> C[Client runtime]
-    B[Coroutine adapter] --> C
-    C --> D[KV and transactions]
-    C --> E[Watch manager]
-    C --> F[Lease manager]
-    D --> G[Scheduler and transport boundary]
-    E --> G
-    F --> G
-    G --> H[gRPC and Protobuf]
-    G --> I[Deterministic simulator]
-    H --> J[Real etcd cluster]
-    I --> K[Behavioral etcd model]
+    A[Application] --> B[Admission and deadline]
+    B --> U[Unary operation]
+    B --> S[Watch or lease owner]
+    U -->|Direct dispatch| T[Transport adapter]
+    S --> T
+    T -->|Attempt completion| U
+    T -->|Stream event| S
+    U -->|Blocking result| W[Waiting caller]
+    U -->|Async result| E[Callback executor]
+    S -->|Ordered delivery| E
 ```
 
 ### Execution contract
 
-1. **Admit.** Validate the request and deadline, reserve capacity, assign an operation ID and pass owned input to its serialized executor. Reject overload before dispatch.
-2. **Dispatch.** Select an eligible endpoint. Submit an RPC with the remaining deadline. A channel adapter maps wire events into core events carrying operation and attempt IDs.
-3. **Complete.** The owner resolves races between success, timeout and cancellation. A single transition emits a terminal result. Late events release resources without changing the result.
-4. **Deliver.** Hand results to a bounded callback executor. Blocking calls wait outside progress threads. Coroutine continuations resume through the selected executor. No user callback runs inside a gRPC reaction.
+1. **Admit.** Validate the deadline, reserve capacity for work and terminal delivery, and coordinate with shutdown. Reject overload before dispatch.
+2. **Dispatch.** Start ordinary unary calls on the submitting thread. A retry retains the operation, advances its attempt generation and uses the remaining deadline. Stateful streams serialize transitions without requiring dedicated threads.
+3. **Complete.** Arbitrate completion, timeout and cancellation once per operation. Late events release their resources without overwriting the result. See the [cancellation proposal](rfcs/0001-cancellation.md).
+4. **Deliver.** Wake a blocking caller directly or post user code to the selected executor. Never wait for progress on a thread needed to make that progress.
+
+Applications can supply an executor and scheduler. Otherwise the client initializes shared workers lazily as needed. Blocking unary calls require no client-owned worker. gRPC manages its own execution resources. Shard count, worker placement, batching and pooling remain [benchmark decisions](adr/0002-execution.md#decisions-left-to-measurement).
 
 ### Transport choice
 
@@ -153,7 +153,7 @@ Start with [gRPC reactors](https://grpc.io/docs/languages/cpp/best_practices/). 
 | Priority | Capability |
 |---|---|
 | P0 | Range, get, put, delete, transactions and compare-and-swap. Prefix watches, grants, keepalives, revoke and TTL. Authentication, TLS, mTLS, status and health probes. |
-| P1 | Lock and election helpers, cluster membership APIs, optional Asio executor and targeted compatibility adapters. |
+| P1 | Lock and election helpers, cluster membership APIs and targeted compatibility adapters. |
 | P2 | Snapshot streaming, defragmentation and extended administrative tools. |
 
 The following signatures illustrate the intended user experience. Names and exact return types remain open for API review.
@@ -228,7 +228,7 @@ A nonblocking cancel requests termination. A successful drain confirms no callba
 
 ### Budget design
 
-Reserve fixed startup capacity per client where workload size is predictable. Prefer contiguous buffers, bounded free lists and measured use of std::pmr. Configure an explicit allocation ceiling. Track coroutine frames, queue payloads, watch batches, active RPCs, timer entries and pending callbacks. Avoid fallback to an unbounded upstream allocator.
+Track active calls, coroutine frames, buffered events, timer entries and pending callbacks against explicit item and byte limits. Allocate on demand. A future pool must cap retained bytes, handle cross-thread frees and delay reuse until every transport and callback reference is gone.
 
 **Admission rule.** Reserve capacity for completions and cancellation even at saturation. Reject new work with ResourceExhausted when a reservation cannot be made. Separate control traffic from bulk delivery. Expose active counts, high-water marks, retries, dropped diagnostics and oldest queued age.
 
@@ -238,7 +238,7 @@ The zero-allocation goal applies to selected warmed-up core paths. Report gRPC, 
 
 ## 09 · Deterministic simulation testing
 
-**Build the simulator before the real adapter.** Exercise the same C++ state transitions in both runtimes. Simulate the boundary where RPCs start, finish or fail. Keep actual gRPC, TLS, kernel timing and thread races in separate integration tests.
+Exercise the same C++ state transitions in both runtimes. Simulate RPC dispatch, completion, timeout and failure before expanding protocol behavior. Keep real gRPC, TLS, kernel timing and thread races in separate integration tests.
 
 | Input | Deterministic substitute |
 |---|---|
@@ -306,7 +306,7 @@ Use Google Benchmark for local operations and an independent load driver for end
 | Reads, writes and CAS | Concurrency 1, 16, 64, 256. Values 128 B to 256 KiB. Test 90/10, 50/50 and 10/90 read/write. Aim for unary p99 within 10% of raw gRPC at matched load. |
 | Watches and leases | Sweep 1 to 10,000 subscriptions. Track RSS, thread count, CPU, context switches, network bytes and p50/p95/p99/p99.9. Aim for fivefold lower incremental watch memory at a common feasible load. |
 | Shutdown and recovery | Blackhole traffic, restart nodes, stall callbacks. Target return within two seconds under a two-second budget plus measured scheduling tolerance. Report successful drain separately. |
-| Memory and runtime | Start with 1–4 client I/O workers. Count gRPC threads separately. Use perf and heaptrack. Report pool occupancy, allocations and idle cost. |
+| Memory and runtime | Count client, application and gRPC threads separately. Measure idle and post-burst RSS, allocations and bytes per operation, cycles per completion, queue age and timer lag. Separate executor handoffs from measured OS context switches. |
 
 ### CI budgets to calibrate
 
