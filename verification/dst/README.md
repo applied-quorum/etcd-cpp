@@ -44,3 +44,54 @@ Seeds 0 through 255 must cover all six orders of reply, cancellation and
 timer at the boundary. Separate scenarios check an earlier reply, cancellation
 with a delayed reply, and a late timer. The transport is scripted. There is
 no server model, retry generation, CPU memory model or real gRPC scheduling.
+
+## Simulated etcd subset
+
+[D04](https://github.com/the123saurav/etcd-cpp/issues/10) uses a single
+member, a revision log and a per-key index of revision IDs. One scheduler
+event owns each transaction. Validate the selected branch before mutation.
+A missing delete or an empty branch consumes no revision. Replay groups
+changes by main revision and preserves mutation order within a batch.
+
+Compaction keeps the last live value before the floor when no change at
+the floor replaces it. Events at the floor, including deletes, remain
+available. A watch here is a bounded history query. Zero means start now.
+Lease timers carry a generation that survives ID reuse. Renewing schedules
+a new timer. Expiry and revoke share a deletion path.
+
+Build and run from the repository root with a configured test build and
+an etcd 3.5.16 executable. The runner launches its own temporary loopback
+members. It takes an executable path, never an existing cluster endpoint.
+
+```sh
+cmake --build build --target store_dst transport_dst history_dst
+ctest --test-dir build -R '^(store|transport)_dst$' --output-on-failure
+python3 verification/dst/compare.py build/tests/history_dst "$(command -v etcd)" --seed 10
+```
+
+The fixed history checks create and modification revisions, versions, a
+version-equality transaction, deletes, bounded watch replay, compaction
+on a transaction and a deletion, and expiry of one leased key. Normalize
+revisions against the empty snapshot. Check continued presence after grant,
+then poll for removal with a 15-second watchdog and verify the delete event.
+Expiry times need not match. The watchdog bounds the test only.
+
+Generated histories pair each mutation with a current range read. CI uses
+32 mutations per pull request and 512 with a run-specific seed nightly.
+On mismatch the job prints both histories through the failing observation,
+seed and member version. The reducer trims the suffix and tries removing
+groups of independent inputs. It preserves revision-dependent prefixes.
+Rerun with the reported seed and count. The line protocol accepts only
+the synthetic workloads in compare.py.
+
+The separate unary transport fixture schedules send, receipt, application,
+response and delivery. It exercises a dropped third reply, directional
+partitions, late replies, a server stall, local cancellation on reset and
+seeded loss. Replay checks scheduling choices, loss draws and outcomes.
+The test inspects the server independently. A timeout alone cannot establish
+whether a dispatched write committed.
+
+This subset omits nested transactions, streaming delivery, election and
+replication, authentication and wire-level failures. Real-member comparison
+covers sequential histories. It does not establish equivalence for arbitrary
+concurrent executions or validate a production retry policy.
