@@ -1,0 +1,38 @@
+name: Simulated and real etcd
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '37 6 * * *'
+permissions:
+  contents: read
+
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Extract pinned etcd without starting a system service
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://deb.debian.org/debian/pool/main/e/etcd/etcd-server_3.5.16-4_amd64.deb -o member.deb
+          echo '0875921bb0d023f2af9b8e15cdfbe417a03e65731345fb832c40f9c2dd72967b  member.deb' | sha256sum -c -
+          dpkg-deb -x member.deb member
+      - name: Compare revision, compaction, watch and expiry histories
+        working-directory: verification/dst
+        run: |
+          g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+            -fno-sanitize-recover=all -fno-omit-frame-pointer history.cpp -o "$RUNNER_TEMP/history"
+          seed=10
+          count=32
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            seed="$GITHUB_RUN_ID"
+            count=512
+          fi
+          echo "seed=$seed count=$count"
+          python3 compare.py "$RUNNER_TEMP/history" "$RUNNER_TEMP/member/usr/bin/etcd" \
+            --seed "$seed" --count "$count"

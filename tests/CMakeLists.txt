@@ -27,3 +27,14 @@ target_compile_features(deadline_dst PRIVATE cxx_std_20)
 add_test(NAME deadline_dst COMMAND deadline_dst
   "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/deadline.trace")
 set_tests_properties(deadline_dst PROPERTIES TIMEOUT 30)
+
+add_executable(store_dst ../verification/dst/store_test.cpp)
+target_compile_features(store_dst PRIVATE cxx_std_20)
+add_test(NAME store_dst COMMAND store_dst)
+
+add_executable(transport_dst ../verification/dst/transport_test.cpp)
+target_compile_features(transport_dst PRIVATE cxx_std_20)
+add_test(NAME transport_dst COMMAND transport_dst)
+
+add_executable(history_dst ../verification/dst/history.cpp)
+target_compile_features(history_dst PRIVATE cxx_std_20)
