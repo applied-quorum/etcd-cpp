@@ -38,3 +38,7 @@ add_test(NAME transport_dst COMMAND transport_dst)
 
 add_executable(history_dst ../verification/dst/history.cpp)
 target_compile_features(history_dst PRIVATE cxx_std_20)
+
+add_executable(watch_gap watch_gap.cpp)
+target_link_libraries(watch_gap PRIVATE etcd::client)
+add_test(NAME watch_gap COMMAND watch_gap)
