@@ -1,18 +1,53 @@
 # C++ client for etcd
 
-A C++ service reads a prefix at revision 41. Before its watch starts, another
-writer deletes a key at revision 42. A watch that starts at the current
-revision can leave the deleted key in the service's cache indefinitely.
+An independent C++ client for etcd v3, under development. The installable
+core provides a move-only client that owns a plaintext gRPC channel.
+There is no supported release yet. Use disposable local endpoints only.
 
-This independent project explores a native etcd v3 client that resumes at the
-next revision, detects when history has been compacted and lets callers bound
-shutdown time. The first decision is whether changes to an existing client
-can meet these goals.
+## Try the client core
 
-**Status** — Design and experiments. There is no installable SDK or supported
-release. This project is independent of the etcd maintainers.
+Build the library with C++20. Applications can use C++17, C++20 or C++23.
+Follow the [package guide](docs/package.md) for Linux and macOS dependencies,
+installation and standalone CMake builds.
+
+In your application’s CMake project, link the installed target after
+defining your executable.
+
+```cmake
+find_package(etcdClient CONFIG REQUIRED)
+target_link_libraries(example PRIVATE etcd::client)
+```
+
+```cpp
+#include <etcd/client.hpp>
+
+int main() {
+    auto client = etcd::Client::insecure("127.0.0.1", 2379);
+    client.close();
+}
+```
+
+Construction returns without waiting for the server. `is_open()` reports
+whether the handle owns a channel. This example sends no RPC.
+
+## What works today
+
+| Area | Status |
+| --- | --- |
+| [Client package](docs/package.md) | Installed consumers tested on Linux and macOS. A loopback test exercises the private unary reactor. |
+| [KV and transactions](https://github.com/the123saurav/etcd-cpp/issues/12) | Proposed. A write that may have committed should report an unknown outcome without an automatic retry. |
+| [Watches](https://github.com/the123saurav/etcd-cpp/issues/13) and [leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public APIs planned. Simulation and replay tests cover selected behaviors. |
+
+The [deterministic simulator](verification/dst/README.md) can replay a
+deadline race and compare revision, compaction and lease expiry histories
+with a disposable etcd member. These checks run separately from the
+installed client.
 
 ## Try the watch model
+
+A service reads a prefix at revision 41. Before its watch starts, another
+writer deletes a key at revision 42. A watch that starts at the current
+revision can leave the deleted key in the service's cache indefinitely.
 
 With Python 3 and a C++17 compiler, run these commands from the repository root.
 
