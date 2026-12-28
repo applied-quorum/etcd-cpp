@@ -35,6 +35,7 @@ whether the handle owns a channel. This example sends no RPC.
 | Area | Status |
 | --- | --- |
 | [Client package](docs/package.md) | Installed consumers tested on Linux and macOS. A loopback test exercises the private unary reactor. |
+| [Results and errors](docs/rfcs/0002-results.md) | C++17 value and error handling. A lost write reply can carry an unknown outcome and the underlying cause. |
 | [KV and transactions](https://github.com/the123saurav/etcd-cpp/issues/12) | Proposed. A write that may have committed should report an unknown outcome without an automatic retry. |
 | [Watches](https://github.com/the123saurav/etcd-cpp/issues/13) and [leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public APIs planned. Simulation and replay tests cover selected behaviors. |
 
@@ -42,6 +43,23 @@ The [deterministic simulator](verification/dst/README.md) can replay a
 deadline race and compare revision, compaction and lease expiry histories
 with a disposable etcd member. These checks run separately from the
 installed client.
+
+The following example handles a simulated lost reply without contacting a server.
+
+```cpp
+#include <etcd/result.hpp>
+
+int increment(int revision) { return revision + 1; }
+
+int main() {
+    etcd::Result<int> revision(etcd::Error::unknown(etcd::errc::deadline_exceeded));
+    auto next = revision.transform(increment);
+    if (next) return 1;
+    auto error = next.error();
+    return error.code() == etcd::errc::outcome_unknown &&
+           error.cause() == etcd::errc::deadline_exceeded ? 0 : 1;
+}
+```
 
 ## Try the watch model
 

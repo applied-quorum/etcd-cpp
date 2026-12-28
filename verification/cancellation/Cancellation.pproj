@@ -1,5 +1,5 @@
 <Project>
   <ProjectName>Cancellation</ProjectName>
-  <InputFiles><PFile>./Cancellation.p</PFile></InputFiles>
+  <InputFiles><PFile>./Cancellation.p</PFile><PFile>./Certainty.p</PFile></InputFiles>
   <OutputDir>./PGenerated/</OutputDir>
 </Project>

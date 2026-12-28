@@ -17,7 +17,7 @@ if(NOT TARGET gRPC::grpc++ OR NOT TARGET protobuf::libprotobuf)
   message(FATAL_ERROR "Install compatible gRPC and Protobuf C++ development packages")
 endif()
 
-add_library(etcd_client src/client.cpp src/unary.cpp)
+add_library(etcd_client src/client.cpp src/unary.cpp src/result.cpp)
 add_library(etcd::client ALIAS etcd_client)
 set_target_properties(etcd_client PROPERTIES EXPORT_NAME client POSITION_INDEPENDENT_CODE ON)
 target_compile_features(etcd_client PUBLIC cxx_std_17 PRIVATE cxx_std_20)
