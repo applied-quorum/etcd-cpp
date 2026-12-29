@@ -1,21 +1,51 @@
-// Single mutation. Dispatch and local failure race. The server may still
-// commit after the caller observes a timeout or cancellation.
+// One accepted unary operation. Both reads and writes can lose their reply.
+// The negative control forces commit, lost reply, then a false rollback.
 event eApply;
 event eAck;
 event eLostReply;
+event eShutdown;
 
 machine Mutation {
   var dispatched: bool;
   var terminal: bool;
   var applied: bool;
   var noEffect: bool;
+  var unknown: bool;
   var broken: bool;
+  var writeOp: bool;
+  var delivered: bool;
+  var retired: bool;
+  var released: bool;
+
+  fun publish(failed: bool) {
+    if (terminal) { return; }
+    terminal = true;
+    unknown = failed && writeOp && dispatched && !broken;
+    noEffect = failed && !unknown;
+    assert !(applied && noEffect), "false rollback";
+    assert !unknown || (writeOp && dispatched);
+    if (failed && writeOp && dispatched) { assert unknown; }
+    send this, eStart;
+  }
+
+  fun releaseIfReady() {
+    if (delivered && (!dispatched || retired)) {
+      assert !released && terminal;
+      released = true;
+      announce eReclaim;
+    }
+  }
 
   start state Active {
     entry (mutant: bool) {
+      announce eAdmit;
       broken = mutant;
+      writeOp = true;
+      if (!broken) {
+        if ($) { writeOp = false; }
+        new LocalFailure(this);
+      }
       new DispatchRequest(this);
-      if (!broken) { new LocalFailure(this); }
     }
     on eDispatch do {
       if (!terminal) {
@@ -25,21 +55,26 @@ machine Mutation {
       }
     }
     on eApply do {
-      applied = true;
-      assert !noEffect, "false rollback";
+      applied = writeOp;
+      assert !noEffect || !writeOp, "false rollback";
       if (broken || $) { send this, eLostReply; }
       else { send this, eAck; }
     }
     on eAck do {
-      assert applied;
-      if (!terminal) { terminal = true; }
+      retired = true;
+      publish(false);
+      releaseIfReady();
     }
-    on eCancel, eTick, eLostReply do {
-      if (!terminal) {
-        terminal = true;
-        noEffect = broken || !dispatched;
-        assert !(applied && noEffect), "false rollback";
-      }
+    on eLostReply do {
+      retired = true;
+      publish(true);
+      releaseIfReady();
+    }
+    on eCancel, eTick, eShutdown do { publish(true); }
+    on eStart do {
+      assert terminal && !delivered && !released;
+      delivered = true;
+      releaseIfReady();
     }
   }
 }
@@ -52,6 +87,7 @@ machine LocalFailure {
   start state Init {
     entry (op: machine) {
       if ($) { send op, eTick; } else { send op, eCancel; }
+      send op, eShutdown;
     }
   }
 }
@@ -63,5 +99,5 @@ machine FalseRollback {
   start state Init { entry { new Mutation(true); } }
 }
 
-test tcCertainty [main=Certainty]: {Certainty, Mutation, DispatchRequest, LocalFailure};
+test tcCertainty [main=Certainty]: assert Progress in {Certainty, Mutation, DispatchRequest, LocalFailure};
 test tcFalseRollback [main=FalseRollback]: {FalseRollback, Mutation, DispatchRequest, LocalFailure};

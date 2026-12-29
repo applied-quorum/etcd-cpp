@@ -42,3 +42,25 @@ target_compile_features(history_dst PRIVATE cxx_std_20)
 add_executable(watch_gap watch_gap.cpp)
 target_link_libraries(watch_gap PRIVATE etcd::client)
 add_test(NAME watch_gap COMMAND watch_gap)
+
+add_executable(kv_dst ../verification/dst/kv.cpp)
+target_compile_features(kv_dst PRIVATE cxx_std_20)
+target_link_libraries(kv_dst PRIVATE etcd::client)
+add_test(NAME kv_dst COMMAND kv_dst)
+
+add_executable(kv_race kv_race.cpp)
+target_include_directories(kv_race PRIVATE "${PROJECT_BINARY_DIR}")
+target_link_libraries(kv_race PRIVATE etcd::client gRPC::grpc++ protobuf::libprotobuf)
+add_test(NAME kv_race COMMAND kv_race)
+set_tests_properties(kv_race PROPERTIES TIMEOUT 30)
+
+add_executable(kv_member kv_member.cpp)
+target_link_libraries(kv_member PRIVATE etcd::client)
+set(ETCD_TEST_BINARY "" CACHE FILEPATH "Optional disposable etcd 3.5.16 executable")
+if(ETCD_TEST_BINARY)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME kv_member COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/kv_member.py"
+    "$<TARGET_FILE:kv_member>" "${ETCD_TEST_BINARY}")
+  set_tests_properties(kv_member PROPERTIES TIMEOUT 50)
+endif()

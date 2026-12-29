@@ -17,7 +17,15 @@ if(NOT TARGET gRPC::grpc++ OR NOT TARGET protobuf::libprotobuf)
   message(FATAL_ERROR "Install compatible gRPC and Protobuf C++ development packages")
 endif()
 
-add_library(etcd_client src/client.cpp src/unary.cpp src/result.cpp)
+add_custom_command(
+  OUTPUT etcd_kv.pb.cc etcd_kv.pb.h etcd_kv.grpc.pb.cc etcd_kv.grpc.pb.h
+  COMMAND protobuf::protoc
+    --plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>
+    --cpp_out=. --grpc_out=. -I "${CMAKE_CURRENT_SOURCE_DIR}/src" etcd_kv.proto
+  DEPENDS src/etcd_kv.proto protobuf::protoc gRPC::grpc_cpp_plugin VERBATIM)
+add_library(etcd_client src/client.cpp src/unary.cpp src/result.cpp src/operation.cpp
+  etcd_kv.pb.cc etcd_kv.grpc.pb.cc)
+target_include_directories(etcd_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_library(etcd::client ALIAS etcd_client)
 set_target_properties(etcd_client PROPERTIES EXPORT_NAME client POSITION_INDEPENDENT_CODE ON)
 target_compile_features(etcd_client PUBLIC cxx_std_17 PRIVATE cxx_std_20)

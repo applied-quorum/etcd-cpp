@@ -4,7 +4,7 @@
 
 A cancellation request alone cannot tell an application when it can free callback
 state. A blocking destructor can deadlock inside its own callback. This contract
-applies to future cancellable handles. The installed client currently owns a channel.
+applies to [unary KV handles](0003-kv.md) and guides future subscriptions.
 
 ## Unary decision
 

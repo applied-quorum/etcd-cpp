@@ -13,7 +13,14 @@ enum class errc {
   cancelled,
   deadline_exceeded,
   unavailable,
-  outcome_unknown
+  outcome_unknown,
+  permission_denied,
+  unauthenticated,
+  out_of_range,
+  resource_exhausted,
+  not_found,
+  rpc_error,
+  closed
 };
 
 std::error_code make_error_code(errc code) noexcept;

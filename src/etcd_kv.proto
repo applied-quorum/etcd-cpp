@@ -1,0 +1,46 @@
+// Wire-compatible subset of etcd v3.5.16 api/{etcdserverpb/rpc,mvccpb/kv}.proto.
+// The service path and field numbers are protocol identifiers. Keep these
+// private message types distinct from the full upstream schema.
+syntax = "proto3";
+package etcdserverpb;
+
+service KV {
+  rpc Range(ClientRange) returns (ClientRows);
+  rpc Put(ClientWrite) returns (ClientWritten);
+}
+
+message ClientHeader {
+  uint64 cluster_id = 1;
+  uint64 member_id = 2;
+  int64 revision = 3;
+  uint64 raft_term = 4;
+}
+message ClientEntry {
+  bytes key = 1;
+  int64 create_revision = 2;
+  int64 mod_revision = 3;
+  int64 version = 4;
+  bytes value = 5;
+  int64 lease = 6;
+}
+message ClientRange {
+  bytes key = 1;
+  bytes range_end = 2;
+  int64 revision = 4;
+}
+message ClientRows {
+  ClientHeader header = 1;
+  repeated ClientEntry kvs = 2;
+  bool more = 3;
+  int64 count = 4;
+}
+message ClientWrite {
+  bytes key = 1;
+  bytes value = 2;
+  int64 lease = 3;
+  bool prev_kv = 4;
+}
+message ClientWritten {
+  ClientHeader header = 1;
+  ClientEntry prev_kv = 2;
+}
