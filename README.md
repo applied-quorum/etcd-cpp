@@ -1,7 +1,7 @@
 # C++ client for etcd
 
 An independent C++ client for etcd v3, under development. The installable
-core provides a move-only client that owns a plaintext gRPC channel.
+core supports blocking and asynchronous reads and writes over plaintext gRPC.
 There is no supported release yet. Use disposable local endpoints only.
 
 ## Try the client core
@@ -23,12 +23,17 @@ target_link_libraries(example PRIVATE etcd::client)
 
 int main() {
     auto client = etcd::Client::insecure("127.0.0.1", 2379);
-    client.close();
+    auto write = client.put("demo/key", "hello");
+    if (!write) return 1;
+    auto read = client.get("demo/key");
+    return read && read.value().kv && read.value().kv->value == "hello" ? 0 : 2;
 }
 ```
 
 Construction returns without waiting for the server. `is_open()` reports
-whether the handle owns a channel. This example sends no RPC.
+whether the handle owns a channel. This example writes to a disposable local
+member. A timeout after dispatch can leave a write's outcome unknown.
+See the [KV guide](docs/rfcs/0003-kv.md) for deadlines, async callbacks and drain.
 
 ## What works today
 
@@ -36,13 +41,13 @@ whether the handle owns a channel. This example sends no RPC.
 | --- | --- |
 | [Client package](docs/package.md) | Installed consumers tested on Linux and macOS. A loopback test exercises the private unary reactor. |
 | [Results and errors](docs/rfcs/0002-results.md) | C++17 value and error handling. A lost write reply can carry an unknown outcome and the underlying cause. |
-| [KV and transactions](https://github.com/the123saurav/etcd-cpp/issues/12) | Proposed. A write that may have committed should report an unknown outcome without an automatic retry. |
+| [KV](docs/rfcs/0003-kv.md) | Get, prefix and range reads, and Put. No automatic write replay. [Transactions](https://github.com/the123saurav/etcd-cpp/issues/12) remain planned. |
 | [Watches](https://github.com/the123saurav/etcd-cpp/issues/13) and [leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public APIs planned. Simulation and replay tests cover selected behaviors. |
 
 The [deterministic simulator](verification/dst/README.md) can replay a
 deadline race and compare revision, compaction and lease expiry histories
-with a disposable etcd member. These checks run separately from the
-installed client.
+with a disposable etcd member. The KV schedule test exercises the same
+deadline and certainty decisions used by the installed client.
 
 The following example handles a simulated lost reply without contacting a server.
 

@@ -10,3 +10,8 @@ add_test(NAME installed-client COMMAND consumer)
 add_executable(result_consumer result.cpp)
 target_link_libraries(result_consumer PRIVATE etcd::client)
 add_test(NAME installed-result COMMAND result_consumer)
+
+add_executable(kv_consumer kv.cpp)
+target_link_libraries(kv_consumer PRIVATE etcd::client)
+add_test(NAME installed-kv COMMAND kv_consumer)
+set_tests_properties(installed-kv PROPERTIES TIMEOUT 20)

@@ -1,6 +1,11 @@
 #include <etcd/client.hpp>
 
 #include "channel.hpp"
+#include "etcd_kv.grpc.pb.h"
+#include "operation.hpp"
+
+#include <grpcpp/channel.h>
+#include <grpcpp/support/channel_arguments.h>
 
 #include <grpcpp/create_channel.h>
 #include <grpcpp/security/credentials.h>
@@ -31,19 +36,172 @@ bool valid_host(std::string_view host) {
 std::shared_ptr<grpc::Channel> detail::make_channel(std::string_view host, int port) {
   if (!valid_host(host) || port < 1 || port > 65535)
     throw std::invalid_argument("expected a hostname and port in 1..65535");
-  auto channel = grpc::CreateChannel("dns:///" + std::string(host) + ":" +
-                                        std::to_string(port),
-                                    grpc::InsecureChannelCredentials());
+  grpc::ChannelArguments arguments;
+  arguments.SetInt("grpc.enable_retries", 0);
+  auto channel = grpc::CreateCustomChannel(
+      "dns:///" + std::string(host) + ":" + std::to_string(port),
+      grpc::InsecureChannelCredentials(), arguments);
   if (!channel) throw std::runtime_error("channel creation failed");
   return channel;
 }
 
-struct Client::Impl {
-  std::shared_ptr<grpc::Channel> channel;
+namespace {
+namespace wire = etcdserverpb;
+using Stub = wire::KV::Stub;
+using Clock = std::chrono::steady_clock;
+
+ResponseHeader header(const wire::ClientHeader& h) {
+  return {h.cluster_id(), h.member_id(), h.revision(), h.raft_term()};
+}
+
+KeyValue entry(wire::ClientEntry& kv) {
+  return {std::move(*kv.mutable_key()), std::move(*kv.mutable_value()),
+          kv.create_revision(), kv.mod_revision(), kv.version(), kv.lease()};
+}
+
+// Carry through trailing 0xff bytes. A single NUL is etcd's open end.
+std::string prefix_end(std::string_view key) {
+  std::string end(key);
+  while (!end.empty() && static_cast<unsigned char>(end.back()) == 0xff)
+    end.pop_back();
+  if (end.empty()) return std::string(1, '\0');
+  end.back() = static_cast<char>(static_cast<unsigned char>(end.back()) + 1);
+  return end;
+}
+
+template <class T>
+class Call final : public detail::OperationState {
+  static constexpr bool write = std::is_same_v<T, PutResponse>;
+  using Request = std::conditional_t<write, wire::ClientWrite, wire::ClientRange>;
+  using Reply = std::conditional_t<write, wire::ClientWritten, wire::ClientRows>;
+
+ public:
+  Call(Deadline deadline, std::shared_ptr<Stub> stub,
+       std::unique_ptr<detail::Callback<T>> done)
+      : OperationState(deadline, write), stub_(std::move(stub)), done_(std::move(done)) {}
+
+  Request request;
+
+  void start(const std::shared_ptr<detail::Group>& group, bool valid) {
+    std::optional<errc> rejection;
+    if (!stub_) rejection = errc::closed;
+    else if (!valid || request.key().empty()) rejection = errc::invalid_argument;
+
+    // Hold the context and both buffers through final transport completion,
+    // even if the blocking waiter or the async callback has already returned.
+    std::function<void(grpc::Status)> complete =
+        [self = std::static_pointer_cast<Call>(shared_from_this())](grpc::Status status) {
+          self->finish(status);
+        };
+    if (done_) reserve(group);
+    if (!begin(rejection)) return;
+    if constexpr (write)
+      stub_->async()->Put(&context_, &request, &reply_, std::move(complete));
+    else
+      stub_->async()->Range(&context_, &request, &reply_, std::move(complete));
+  }
+
+  Result<T> receive() {
+    wait();
+    return consume();
+  }
+
+ private:
+  Result<T> consume() {
+    if (error_) return Result<T>(*error_);
+    if (!reply_.has_header())
+      return Result<T>(write ? Error::unknown(errc::rpc_error)
+                             : Error::no_effect(errc::rpc_error));
+    T response{header(reply_.header()), {}};
+    if constexpr (write) {
+      if (reply_.has_prev_kv()) response.prev_kv = entry(*reply_.mutable_prev_kv());
+    } else if constexpr (std::is_same_v<T, GetResponse>) {
+      if (reply_.more() || reply_.kvs_size() > 1)
+        return Result<T>(Error::no_effect(errc::rpc_error));
+      if (reply_.kvs_size()) response.kv = entry(*reply_.mutable_kvs(0));
+    } else {
+      if (reply_.more()) return Result<T>(Error::no_effect(errc::resource_exhausted));
+      response.kvs.reserve(reply_.kvs_size());
+      for (auto& row : *reply_.mutable_kvs()) response.kvs.push_back(entry(row));
+    }
+    return Result<T>(std::move(response));
+  }
+
+  void invoke() override {
+    auto callback = std::move(done_);
+    try {
+      callback->invoke(consume());
+    } catch (...) {
+      // User exceptions cannot unwind the shared delivery worker.
+    }
+  }
+
+  std::shared_ptr<Stub> stub_;
+  Reply reply_;
+  std::unique_ptr<detail::Callback<T>> done_;
+};
+
+enum class Selection { single, prefix, range };
+
+struct Endpoint {
+  std::shared_ptr<Stub> stub;
+  std::chrono::milliseconds timeout;
+  std::shared_ptr<detail::Group> group = std::make_shared<detail::Group>();
+};
+
+template <class T, class Options>
+auto launch(const Endpoint* endpoint, std::string_view key, std::string_view extra,
+            const Options& options, Selection selection,
+            std::unique_ptr<detail::Callback<T>> callback = {}) {
+  auto timeout = endpoint ? endpoint->timeout : std::chrono::seconds(5);
+  auto deadline = options.until.value_or(Clock::now() + timeout);
+  auto call = std::make_shared<Call<T>>(deadline, endpoint ? endpoint->stub : nullptr,
+                                        std::move(callback));
+  auto& request = call->request;
+  if (!key.empty()) request.set_key(key.data(), key.size());
+  bool valid = true;
+  if constexpr (std::is_same_v<T, PutResponse>) {
+    if (!extra.empty()) request.set_value(extra.data(), extra.size());
+    request.set_prev_kv(options.previous);
+    request.set_lease(options.lease);
+  } else {
+    valid = options.revision >= 0;
+    request.set_revision(options.revision);
+    if (selection == Selection::prefix) request.set_range_end(prefix_end(key));
+    if (selection == Selection::range) {
+      valid = valid && key < extra;
+      if (valid) request.set_range_end(extra.data(), extra.size());
+    }
+  }
+  call->start(endpoint ? endpoint->group : std::make_shared<detail::Group>(), valid);
+  return call;
+}
+
+struct Read {
+  std::optional<Deadline> until;
+  std::int64_t revision;
+};
+struct Write {
+  std::optional<Deadline> until;
+  std::int64_t lease;
+  bool previous;
+};
+}  // namespace
+
+struct Client::Impl : Endpoint {
+  Impl(std::shared_ptr<grpc::Channel> channel, std::chrono::milliseconds timeout)
+      : Endpoint{wire::KV::NewStub(channel), timeout} {}
+  ~Impl() { group->cancel_all(); }
 };
 
 Client Client::insecure(std::string_view host, int port) {
-  return Client(std::make_unique<Impl>(detail::make_channel(host, port)));
+  return insecure(host, port, std::chrono::seconds(5));
+}
+
+Client Client::insecure(std::string_view host, int port, std::chrono::milliseconds timeout) {
+  if (timeout.count() <= 0 || timeout > std::chrono::hours(24 * 365))
+    throw std::invalid_argument("default timeout must be positive and at most 365 days");
+  return Client(std::make_unique<Impl>(detail::make_channel(host, port), timeout));
 }
 
 Client::Client(std::unique_ptr<Impl> impl) noexcept : impl_(std::move(impl)) {}
@@ -55,5 +213,53 @@ Client& Client::operator=(Client&& other) noexcept {
 Client::~Client() = default;
 bool Client::is_open() const noexcept { return static_cast<bool>(impl_); }
 void Client::close() noexcept { impl_.reset(); }
+
+Result<GetResponse> Client::get(std::string_view key,
+    GetOptions o) const {
+  return launch<GetResponse>(impl_.get(), key, {},
+      Read{o.deadline_, o.revision_}, Selection::single)->receive();
+}
+
+Operation Client::start_get(std::string_view key,
+    GetOptions o, std::unique_ptr<detail::Callback<GetResponse>> done) const {
+  return Operation(launch<GetResponse>(impl_.get(), key, {},
+      Read{o.deadline_, o.revision_}, Selection::single, std::move(done)));
+}
+
+Result<RangeResponse> Client::get_prefix(std::string_view prefix,
+    GetOptions o) const {
+  return launch<RangeResponse>(impl_.get(), prefix, {},
+      Read{o.deadline_, o.revision_}, Selection::prefix)->receive();
+}
+
+Operation Client::start_get_prefix(std::string_view prefix,
+    GetOptions o, std::unique_ptr<detail::Callback<RangeResponse>> done) const {
+  return Operation(launch<RangeResponse>(impl_.get(), prefix, {},
+      Read{o.deadline_, o.revision_}, Selection::prefix, std::move(done)));
+}
+
+Result<RangeResponse> Client::get_range(std::string_view first, std::string_view last,
+    GetOptions o) const {
+  return launch<RangeResponse>(impl_.get(), first, last,
+      Read{o.deadline_, o.revision_}, Selection::range)->receive();
+}
+
+Operation Client::start_get_range(std::string_view first, std::string_view last,
+    GetOptions o, std::unique_ptr<detail::Callback<RangeResponse>> done) const {
+  return Operation(launch<RangeResponse>(impl_.get(), first, last,
+      Read{o.deadline_, o.revision_}, Selection::range, std::move(done)));
+}
+
+Result<PutResponse> Client::put(std::string_view key, std::string_view value,
+    PutOptions o) const {
+  return launch<PutResponse>(impl_.get(), key, value,
+      Write{o.deadline_, o.lease_, o.previous_}, Selection::single)->receive();
+}
+
+Operation Client::start_put(std::string_view key, std::string_view value,
+    PutOptions o, std::unique_ptr<detail::Callback<PutResponse>> done) const {
+  return Operation(launch<PutResponse>(impl_.get(), key, value,
+      Write{o.deadline_, o.lease_, o.previous_}, Selection::single, std::move(done)));
+}
 
 }  // namespace etcd
