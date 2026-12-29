@@ -17,6 +17,19 @@ namespace wire = etcdserverpb;
 class Service final : public wire::KV::Service {
  public:
   std::atomic<int> writes{0};
+  std::atomic<int> transactions{0};
+
+  grpc::Status Txn(grpc::ServerContext*, const wire::ClientTxn* request,
+                   wire::ClientTxnReply* reply) override {
+    ++transactions;
+    if (request->compare_size() && request->compare(0).key() == "malformed") {
+      reply->mutable_header()->set_revision(22);
+      reply->set_succeeded(true);
+      reply->add_responses()->mutable_range();  // Expected a Put.
+      return grpc::Status::OK;
+    }
+    return {grpc::StatusCode::UNAVAILABLE, "lost transaction reply"};
+  }
   std::promise<void> entered;
   std::promise<void> release;
 
@@ -44,6 +57,18 @@ int run(bool close) {
   auto lost = c.put("lost", "v");
   if (lost || lost.error().code() != errc::outcome_unknown ||
       lost.error().cause() != errc::unavailable || service.writes != 1) return 2;
+
+  auto read = c.txn(Txn{}.then(etcd::get("k")));
+  if (read || read.error().code() != errc::unavailable ||
+      read.error().outcome() != Outcome::NoEffect) return 5;
+  auto uncertain = c.txn(Txn{}.when(etcd::version("k") == 0)
+      .then(etcd::get("k")).otherwise(etcd::put("k", "new")));
+  if (uncertain || uncertain.error().code() != errc::outcome_unknown ||
+      uncertain.error().cause() != errc::unavailable) return 6;
+  auto malformed = c.txn(Txn{}.when(etcd::version("malformed") == 0)
+      .then(etcd::put("k", "new")));
+  if (malformed || malformed.error().code() != errc::outcome_unknown ||
+      malformed.error().cause() != errc::rpc_error || service.transactions != 3) return 7;
 
   std::promise<void> resumed;
   auto gate = resumed.get_future();

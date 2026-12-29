@@ -1,7 +1,7 @@
 # C++ client for etcd
 
 An independent C++ client for etcd v3, under development. The installable
-core supports blocking and asynchronous reads and writes over plaintext gRPC.
+core supports blocking and asynchronous KV operations and transactions over plaintext gRPC.
 There is no supported release yet. Use disposable local endpoints only.
 
 ## Try the client core
@@ -35,13 +35,28 @@ whether the handle owns a channel. This example writes to a disposable local
 member. A timeout after dispatch can leave a write's outcome unknown.
 See the [KV guide](docs/rfcs/0003-kv.md) for deadlines, async callbacks and drain.
 
+## Conditional writes
+
+With the same client, create a key only if absent. On a comparison mismatch,
+the server returns the current entry. Check the Result before reading the
+branch flag. The [complete example](docs/rfcs/0004-transactions.md) handles both branches.
+
+```cpp
+auto request = etcd::Txn{}
+    .when(etcd::version("demo/job") == 0)
+    .then(etcd::put("demo/job", "pending"))
+    .otherwise(etcd::get("demo/job"));
+auto result = client.txn(request);
+```
+
 ## What works today
 
 | Area | Status |
 | --- | --- |
 | [Client package](docs/package.md) | Installed consumers tested on Linux and macOS. A loopback test exercises the private unary reactor. |
 | [Results and errors](docs/rfcs/0002-results.md) | C++17 value and error handling. A lost write reply can carry an unknown outcome and the underlying cause. |
-| [KV](docs/rfcs/0003-kv.md) | Get, prefix and range reads, and Put. No automatic write replay. [Transactions](https://github.com/the123saurav/etcd-cpp/issues/12) remain planned. |
+| [KV](docs/rfcs/0003-kv.md) | Get, prefix and range reads, and Put. No automatic write replay. |
+| [Transactions](docs/rfcs/0004-transactions.md) | Conditional Get and Put branches. A lost reply can leave either branch’s writes uncertain. |
 | [Watches](https://github.com/the123saurav/etcd-cpp/issues/13) and [leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public APIs planned. Simulation and replay tests cover selected behaviors. |
 
 The [deterministic simulator](verification/dst/README.md) can replay a

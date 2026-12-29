@@ -1,6 +1,6 @@
 #pragma once
 
-#include <etcd/kv.hpp>
+#include <etcd/txn.hpp>
 
 #include <memory>
 #include <string_view>
@@ -80,7 +80,21 @@ class Client final {
         detail::callback<PutResponse>(std::forward<F>(done)));
   }
 
+  Result<TxnResponse> txn(const Txn& request, TxnOptions options = {}) const;
+
+  template <class F>
+  Operation async_txn(const Txn& request, F&& done) const {
+    return async_txn(request, TxnOptions{}, std::forward<F>(done));
+  }
+  template <class F>
+  Operation async_txn(const Txn& request, TxnOptions options, F&& done) const {
+    return start_txn(request, options,
+        detail::callback<TxnResponse>(std::forward<F>(done)));
+  }
+
  private:
+  Operation start_txn(const Txn&, TxnOptions,
+      std::unique_ptr<detail::Callback<TxnResponse>>) const;
   Operation start_get(std::string_view key,
       GetOptions, std::unique_ptr<detail::Callback<GetResponse>>) const;
   Operation start_get_prefix(std::string_view prefix,

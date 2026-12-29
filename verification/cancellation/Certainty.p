@@ -13,6 +13,9 @@ machine Mutation {
   var unknown: bool;
   var broken: bool;
   var writeOp: bool;
+  var thenWrites: bool;
+  var elseWrites: bool;
+  var matched: bool;
   var delivered: bool;
   var retired: bool;
   var released: bool;
@@ -20,7 +23,7 @@ machine Mutation {
   fun publish(failed: bool) {
     if (terminal) { return; }
     terminal = true;
-    unknown = failed && writeOp && dispatched && !broken;
+    unknown = failed && writeOp && dispatched;
     noEffect = failed && !unknown;
     assert !(applied && noEffect), "false rollback";
     assert !unknown || (writeOp && dispatched);
@@ -40,9 +43,17 @@ machine Mutation {
     entry (mutant: bool) {
       announce eAdmit;
       broken = mutant;
-      writeOp = true;
-      if (!broken) {
-        if ($) { writeOp = false; }
+      if (broken) {
+        // The mutant inspects only the then branch of a mismatched CAS.
+        thenWrites = false;
+        elseWrites = true;
+        matched = false;
+        writeOp = thenWrites;
+      } else {
+        thenWrites = $;
+        elseWrites = $;
+        matched = $;
+        writeOp = thenWrites || elseWrites;
         new LocalFailure(this);
       }
       new DispatchRequest(this);
@@ -55,8 +66,9 @@ machine Mutation {
       }
     }
     on eApply do {
-      applied = writeOp;
-      assert !noEffect || !writeOp, "false rollback";
+      if (matched) { applied = thenWrites; }
+      else { applied = elseWrites; }
+      assert !(noEffect && applied), "false rollback";
       if (broken || $) { send this, eLostReply; }
       else { send this, eAck; }
     }

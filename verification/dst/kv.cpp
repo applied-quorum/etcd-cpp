@@ -1,6 +1,7 @@
 // Exhaust all equal-time choices. Advancing the virtual clock and delivering
 // the timer are separate events, so completion can beat a late timer.
 #include "scheduler.hpp"
+#include <etcd/txn.hpp>
 #include "../../src/kv_decision.hpp"
 
 #include <array>
@@ -14,7 +15,7 @@ using etcd::errc;
 enum Event { submit, cancel, close_client, expire, timer, finish };
 using Order = std::array<Event, 6>;
 
-void exercise(const Order& order, bool write, bool lost) {
+void exercise(const Order& order, bool write, bool lost, bool classified) {
   dst::Scheduler<Event> scheduler(12);
   for (auto event : Order{submit, cancel, close_client, expire, timer, finish})
     scheduler.post({}, event);
@@ -22,7 +23,7 @@ void exercise(const Order& order, bool write, bool lost) {
   using namespace std::chrono_literals;
   auto now = Decision::Time{};
   auto deadline = now + 10ms;
-  Decision op(deadline, write);
+  Decision op(deadline, classified);
   unsigned index = 0, sends = 0, notifications = 0;
   bool pending = true, sent = false;
   std::optional<errc> cause;
@@ -73,10 +74,19 @@ int main() {
     };
     if (!before(submit, finish) || !before(expire, timer)) continue;
     for (bool write : {false, true}) for (bool lost : {false, true}) {
-      exercise(order, write, lost);
+      exercise(order, write, lost, write);
       ++count;
+    }
+    for (bool yes : {false, true}) for (bool no : {false, true}) {
+      auto request = etcd::Txn{}.when(etcd::version("k") == 1)
+          .then(yes ? etcd::put("k", "then") : etcd::get("k"))
+          .otherwise(no ? etcd::put("k", "else") : etcd::get("k"));
+      for (bool lost : {false, true}) {
+        exercise(order, yes || no, lost, request.may_write());
+        ++count;
+      }
     }
   } while (std::next_permutation(order.begin(), order.end()));
   std::cout << count << " ordered KV schedules passed\n";
-  return count == 720 ? 0 : 1;
+  return count == 2160 ? 0 : 1;
 }

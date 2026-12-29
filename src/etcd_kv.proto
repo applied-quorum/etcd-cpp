@@ -7,6 +7,7 @@ package etcdserverpb;
 service KV {
   rpc Range(ClientRange) returns (ClientRows);
   rpc Put(ClientWrite) returns (ClientWritten);
+  rpc Txn(ClientTxn) returns (ClientTxnReply);
 }
 
 message ClientHeader {
@@ -43,4 +44,41 @@ message ClientWrite {
 message ClientWritten {
   ClientHeader header = 1;
   ClientEntry prev_kv = 2;
+}
+
+message ClientCompare {
+  enum Relation { EQUAL = 0; GREATER = 1; LESS = 2; NOT_EQUAL = 3; }
+  enum Target { VERSION = 0; CREATE = 1; MOD = 2; VALUE = 3; LEASE = 4; }
+  Relation result = 1;
+  Target target = 2;
+  bytes key = 3;
+  oneof operand {
+    int64 version = 4;
+    int64 create_revision = 5;
+    int64 mod_revision = 6;
+    bytes value = 7;
+    int64 lease = 8;
+  }
+}
+message ClientOp {
+  oneof request {
+    ClientRange range = 1;
+    ClientWrite put = 2;
+  }
+}
+message ClientOpReply {
+  oneof response {
+    ClientRows range = 1;
+    ClientWritten put = 2;
+  }
+}
+message ClientTxn {
+  repeated ClientCompare compare = 1;
+  repeated ClientOp success = 2;
+  repeated ClientOp failure = 3;
+}
+message ClientTxnReply {
+  ClientHeader header = 1;
+  bool succeeded = 2;
+  repeated ClientOpReply responses = 3;
 }
