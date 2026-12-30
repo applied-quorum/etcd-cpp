@@ -15,3 +15,7 @@ add_executable(kv_consumer kv.cpp)
 target_link_libraries(kv_consumer PRIVATE etcd::client)
 add_test(NAME installed-kv COMMAND kv_consumer)
 set_tests_properties(installed-kv PROPERTIES TIMEOUT 20)
+
+add_executable(guarded_consumer ../guarded_put.cpp)
+target_link_libraries(guarded_consumer PRIVATE etcd::client)
+add_test(NAME installed-guarded-put COMMAND guarded_consumer)

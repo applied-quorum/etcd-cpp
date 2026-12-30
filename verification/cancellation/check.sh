@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 p compile
 dll=PGenerated/PChecker/net8.0/Cancellation.dll
-for test in tcCancel tcStream tcCertainty tcBroken tcFalseRollback; do
+for test in tcCancel tcStream tcCertainty tcGuardedPut tcBroken tcFalseRollback; do
   if [[ $test == tcBroken || $test == tcFalseRollback ]]; then
     failure='false drain'
     if [[ $test == tcFalseRollback ]]; then failure='false rollback'; fi

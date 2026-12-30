@@ -43,6 +43,10 @@ add_executable(watch_gap watch_gap.cpp)
 target_link_libraries(watch_gap PRIVATE etcd::client)
 add_test(NAME watch_gap COMMAND watch_gap)
 
+add_executable(guarded_put guarded_put.cpp)
+target_link_libraries(guarded_put PRIVATE etcd::client)
+add_test(NAME guarded_put COMMAND guarded_put)
+
 add_executable(kv_dst ../verification/dst/kv.cpp)
 target_compile_features(kv_dst PRIVATE cxx_std_20)
 target_link_libraries(kv_dst PRIVATE etcd::client)
@@ -63,4 +67,8 @@ if(ETCD_TEST_BINARY)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/kv_member.py"
     "$<TARGET_FILE:kv_member>" "${ETCD_TEST_BINARY}")
   set_tests_properties(kv_member PROPERTIES TIMEOUT 50)
+  add_test(NAME guarded_member COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/guarded_put.py"
+    "$<TARGET_FILE:guarded_put>" "${ETCD_TEST_BINARY}")
+  set_tests_properties(guarded_member PROPERTIES TIMEOUT 50)
 endif()

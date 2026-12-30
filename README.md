@@ -92,6 +92,11 @@ single key. It reports possible mutation counts, uninterrupted presence and
 whether the event sequence for that key is uniquely determined. The helper
 runs offline and never delivers inferred events.
 
+The experimental [guarded Put analyzer](docs/guarded-put.md) checks whether
+a conditional write across multiple keys could fit a single revision. It
+works from complete checkpoints after compaction. It cannot identify the
+writer and never retries a request.
+
 ## Where to start
 
 - [Experiments](MOTIVATION.md) and [roadmap with issue links](BACKLOG.md)
