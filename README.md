@@ -81,6 +81,10 @@ int main() {
 }
 ```
 
+The [P recovery suite](verification/recovery/README.md) checks watch
+acknowledgement, reconnect, cancellation, drain and lease generations.
+It includes deliberately broken controls and a live snapshot handoff test.
+
 ## Try the watch model
 
 A service reads a prefix at revision 41. Before its watch starts, another

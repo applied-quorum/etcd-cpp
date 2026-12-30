@@ -17,3 +17,6 @@ for test in tcCancel tcStream tcCertainty tcGuardedPut tcBroken tcFalseRollback;
     p check "$dll" -tc "$test" -s 1000 --seed 7 --max-steps 200 --fail-on-maxsteps
   fi
 done
+
+# Include the recovery and lease monitors in the existing P CI job.
+bash ../recovery/check.sh
