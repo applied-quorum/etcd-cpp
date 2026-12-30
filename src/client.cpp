@@ -3,6 +3,7 @@
 #include "channel.hpp"
 #include "etcd_kv.grpc.pb.h"
 #include "operation.hpp"
+#include "txn_codec.hpp"
 
 #include <grpcpp/channel.h>
 #include <grpcpp/support/channel_arguments.h>
@@ -72,20 +73,24 @@ std::string prefix_end(std::string_view key) {
 template <class T>
 class Call final : public detail::OperationState {
   static constexpr bool write = std::is_same_v<T, PutResponse>;
-  using Request = std::conditional_t<write, wire::ClientWrite, wire::ClientRange>;
-  using Reply = std::conditional_t<write, wire::ClientWritten, wire::ClientRows>;
+  static constexpr bool transaction = std::is_same_v<T, TxnResponse>;
+  using Request = std::conditional_t<transaction, wire::ClientTxn,
+      std::conditional_t<write, wire::ClientWrite, wire::ClientRange>>;
+  using Reply = std::conditional_t<transaction, wire::ClientTxnReply,
+      std::conditional_t<write, wire::ClientWritten, wire::ClientRows>>;
 
  public:
   Call(Deadline deadline, std::shared_ptr<Stub> stub,
-       std::unique_ptr<detail::Callback<T>> done)
-      : OperationState(deadline, write), stub_(std::move(stub)), done_(std::move(done)) {}
+       std::unique_ptr<detail::Callback<T>> done, bool mutation = write)
+      : OperationState(deadline, mutation), mutation_(mutation),
+         stub_(std::move(stub)), done_(std::move(done)) {}
 
   Request request;
 
   void start(const std::shared_ptr<detail::Group>& group, bool valid) {
     std::optional<errc> rejection;
     if (!stub_) rejection = errc::closed;
-    else if (!valid || request.key().empty()) rejection = errc::invalid_argument;
+    else if (!valid) rejection = errc::invalid_argument;
 
     // Hold the context and both buffers through final transport completion,
     // even if the blocking waiter or the async callback has already returned.
@@ -95,7 +100,9 @@ class Call final : public detail::OperationState {
         };
     if (done_) reserve(group);
     if (!begin(rejection)) return;
-    if constexpr (write)
+    if constexpr (transaction)
+      stub_->async()->Txn(&context_, &request, &reply_, std::move(complete));
+    else if constexpr (write)
       stub_->async()->Put(&context_, &request, &reply_, std::move(complete));
     else
       stub_->async()->Range(&context_, &request, &reply_, std::move(complete));
@@ -107,13 +114,40 @@ class Call final : public detail::OperationState {
   }
 
  private:
+  Result<T> malformed() const {
+    return Result<T>(mutation_ ? Error::unknown(errc::rpc_error)
+                               : Error::no_effect(errc::rpc_error));
+  }
+
   Result<T> consume() {
     if (error_) return Result<T>(*error_);
-    if (!reply_.has_header())
-      return Result<T>(write ? Error::unknown(errc::rpc_error)
-                             : Error::no_effect(errc::rpc_error));
-    T response{header(reply_.header()), {}};
-    if constexpr (write) {
+    if (!reply_.has_header()) return malformed();
+    T response{};
+    response.header = header(reply_.header());
+    if constexpr (transaction) {
+      response.succeeded = reply_.succeeded();
+      const auto& branch = response.succeeded ? request.success() : request.failure();
+      if (branch.size() != reply_.responses_size()) return malformed();
+      response.responses.reserve(branch.size());
+      for (int i = 0; i < branch.size(); ++i) {
+        const auto& op = branch.Get(i);
+        auto* part = reply_.mutable_responses(i);
+        if (op.has_range() && part->has_range()) {
+          auto* rows = part->mutable_range();
+          if (rows->more() || rows->kvs_size() > 1) return malformed();
+          GetResponse read{response.header, {}};
+          if (rows->kvs_size()) {
+            if (rows->kvs(0).key() != op.range().key()) return malformed();
+            read.kv = entry(*rows->mutable_kvs(0));
+          }
+          response.responses.emplace_back(std::move(read));
+        } else if (op.has_put() && part->has_put()) {
+          response.responses.emplace_back(PutResponse{response.header, {}});
+        } else {
+          return malformed();
+        }
+      }
+    } else if constexpr (write) {
       if (reply_.has_prev_kv()) response.prev_kv = entry(*reply_.mutable_prev_kv());
     } else if constexpr (std::is_same_v<T, GetResponse>) {
       if (reply_.more() || reply_.kvs_size() > 1)
@@ -136,6 +170,7 @@ class Call final : public detail::OperationState {
     }
   }
 
+  bool mutation_;
   std::shared_ptr<Stub> stub_;
   Reply reply_;
   std::unique_ptr<detail::Callback<T>> done_;
@@ -173,6 +208,17 @@ auto launch(const Endpoint* endpoint, std::string_view key, std::string_view ext
       if (valid) request.set_range_end(extra.data(), extra.size());
     }
   }
+  call->start(endpoint ? endpoint->group : std::make_shared<detail::Group>(), valid && !key.empty());
+  return call;
+}
+
+auto launch_txn(const Endpoint* endpoint, const Txn& txn, std::optional<Deadline> until,
+                std::unique_ptr<detail::Callback<TxnResponse>> callback = {}) {
+  auto timeout = endpoint ? endpoint->timeout : std::chrono::seconds(5);
+  auto deadline = until.value_or(Clock::now() + timeout);
+  auto call = std::make_shared<Call<TxnResponse>>(deadline, endpoint ? endpoint->stub : nullptr,
+                                                  std::move(callback), txn.may_write());
+  bool valid = detail::TxnCodec::encode(txn, call->request);
   call->start(endpoint ? endpoint->group : std::make_shared<detail::Group>(), valid);
   return call;
 }
@@ -260,6 +306,15 @@ Operation Client::start_put(std::string_view key, std::string_view value,
     PutOptions o, std::unique_ptr<detail::Callback<PutResponse>> done) const {
   return Operation(launch<PutResponse>(impl_.get(), key, value,
       Write{o.deadline_, o.lease_, o.previous_}, Selection::single, std::move(done)));
+}
+
+Result<TxnResponse> Client::txn(const Txn& request, TxnOptions options) const {
+  return launch_txn(impl_.get(), request, options.deadline_)->receive();
+}
+
+Operation Client::start_txn(const Txn& request, TxnOptions options,
+    std::unique_ptr<detail::Callback<TxnResponse>> done) const {
+  return Operation(launch_txn(impl_.get(), request, options.deadline_, std::move(done)));
 }
 
 }  // namespace etcd
