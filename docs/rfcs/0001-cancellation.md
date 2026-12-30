@@ -37,6 +37,22 @@ Cancellation is idempotent. Destroying the owning handle requests cancellation
 without joining. A caller needing quiescence must retain the handle and explicitly
 drain before destruction. A scoped joining helper is deferred.
 
+## Watch acknowledgement
+
+Choose the policy per subscription. The proposed implicit policy borrows a
+complete batch and acknowledges normal return. An exception stops delivery
+with CallbackFailed. The manual policy transfers a move-only delivery ticket
+and permits one outstanding batch. Destruction without acknowledgement
+reports DeliveryAbandoned. The client never automatically retries that batch.
+An acknowledgement is local and may occur before or after callback return.
+
+A stream generation filters network responses. An independent ticket identifies
+admitted work. Disconnect preserves that ticket. Recreate the subscription at
+the last safe revision plus one only after delivery settles and callback cleanup
+finishes. Cancellation preserves the right to settle an issued ticket without
+reopening admission. Stale or repeated acknowledgements have no effect.
+See the [recovery monitors](../../verification/recovery/README.md).
+
 ## Drain
 
 Drain observes progress independently of cancellation. For unary calls admission
@@ -44,7 +60,8 @@ closes after the terminal slot is reserved. For subscriptions, request cancellat
 first to stop ongoing admission. Evaluate these conditions in order.
 
 1. Return `Drained` if admission is closed and no callback remains reserved,
-   queued or running. No callback for this handle can start afterward.
+   queued or running and no manual ticket remains outstanding. No callback
+   for this handle can start afterward.
 2. Return `WouldDeadlock` if waiting requires this callback or the calling
    executor's occupied progress capacity.
 3. Return `Incomplete` if the separate drain budget has expired.

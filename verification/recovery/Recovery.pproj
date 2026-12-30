@@ -1,0 +1,9 @@
+<Project>
+  <ProjectName>Recovery</ProjectName>
+  <InputFiles>
+    <PFile>./Watch.p</PFile>
+    <PFile>./Lease.p</PFile>
+    <PFile>./Scenarios.p</PFile>
+  </InputFiles>
+  <OutputDir>./PGenerated/</OutputDir>
+</Project>

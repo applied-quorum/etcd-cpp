@@ -72,4 +72,8 @@ if(ETCD_TEST_BINARY)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/guarded_put.py"
     "$<TARGET_FILE:guarded_put>" "${ETCD_TEST_BINARY}")
   set_tests_properties(guarded_member PROPERTIES TIMEOUT 50)
+  add_test(NAME watch_handoff COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/recovery/handoff.py"
+    "${ETCD_TEST_BINARY}")
+  set_tests_properties(watch_handoff PROPERTIES TIMEOUT 50)
 endif()
