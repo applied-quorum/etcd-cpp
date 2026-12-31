@@ -1,6 +1,6 @@
 # Security policy
 
-This repository contains an experimental model and design documents. There
+This repository contains an experimental C++ client and verification models. There
 are no supported releases. Reports about the current default branch are welcome.
 
 Do not disclose vulnerabilities in issues, pull requests or workflow logs.

@@ -9,6 +9,20 @@ These channels are proposed. No mailing list, public repository or security inbo
 5. Use [DISCUSS] for feedback, [RFC 0001] for a proposal and [RELEASE] for a release. Link to the canonical PR. Summarize off-thread feedback with permission.
 6. Publish a code of conduct, reporting policy, verified contacts and links. Add a second release custodian when available. No parallel Notion tracker.
 
+## Verification record for #5
+
+Keep the channel list in draft until both checks pass. Use synthetic text only.
+Record the date, role, result and failure reason here. Keep addresses, account
+identifiers, message links and private conversations out of the record.
+
+| Check | Evidence required | Status |
+| --- | --- | --- |
+| Non-owner moderation | A new member posts a harmless test, a moderator verifies it was held before approval, then the member verifies visibility, reply, archive and unsubscribe. | Pending |
+| Private reporting | A non-owner sends a harmless test through the designated route. A responder acknowledges it privately. Confirm no public issue, archive entry or notification exposed the text. | Pending |
+
+Stop if a route is missing or unexpectedly public. Resolve the configuration
+and repeat the check before advertising a contact.
+
 ## Draft first post
 
 Subject — [DISCUSS] How should a C++ watch behave during shutdown?

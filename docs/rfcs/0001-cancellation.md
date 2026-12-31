@@ -1,6 +1,6 @@
 # RFC 0001 · Cancellation and drain
 
-**Ready for review** · [D01](https://github.com/the123saurav/etcd-cpp/issues/7) · [Execution model](../adr/0002-execution.md)
+**Selected for implementation** · [D01](https://github.com/the123saurav/etcd-cpp/issues/7) · [Execution model](../adr/0002-execution.md)
 
 A cancellation request alone cannot tell an application when it can free callback
 state. A blocking destructor can deadlock inside its own callback. This contract
@@ -81,8 +81,10 @@ another result. Reuse requires the last reference to be released.
 - 2026-12-27 · Rejected counting only running callbacks. In the faulty P model,
   cancellation posts a terminal callback, then drain succeeds before it starts.
   Preserve the reservation from acceptance through callback return.
-- Pending maintainer agreement and [E01](https://github.com/the123saurav/etcd-cpp/issues/1)
-  evidence review. Transport integration and executor progress remain separate work.
+- 2026-12-31 · Reviewed [E01](../../MOTIVATION.md) alongside the reservation
+  counterexample and [recovery checks](../../verification/recovery/README.md).
+  Adopt the separate deadline, cancellation and drain rules in
+  [ADR 0003](../adr/0003-drain.md). Independent review remains open.
 
 ## Verification
 
@@ -102,4 +104,5 @@ race under the separate ThreadSanitizer job.
 These bounded checks cover the reference rules. They do not prove the gRPC
 implementation, executor progress, generation reuse or retry correctness.
 The [deterministic scheduler](https://github.com/the123saurav/etcd-cpp/issues/9)
-will need to exercise production transitions with delayed and stalled work.
+exercises selected KV races. Executor saturation and stalled streaming
+work need additional coverage.

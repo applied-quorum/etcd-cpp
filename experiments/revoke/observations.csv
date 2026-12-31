@@ -1,0 +1,7 @@
+build,run,healthy_us,code,stall_censored_ms,discarded_bytes
+v0.15.4,1,1355,0,4006,105
+v0.15.4,2,1458,0,4008,105
+v0.15.4,3,1023,0,4004,105
+upstream,1,1368,0,4003,105
+upstream,2,934,0,4009,105
+upstream,3,1066,0,4005,105

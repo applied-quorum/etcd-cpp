@@ -102,7 +102,8 @@ c++ -std=c++17 tests/watch_replay.cpp -o build/watch
 
 The model compares a stale cache with a replay that applies both changes
 from revision 42. It also checks that a compacted cursor signals a new
-snapshot. It runs offline. Real cluster experiments are tracked separately.
+snapshot. It runs offline. See the [live handoff and revoke observations](MOTIVATION.md)
+for the corresponding protocol checks and their limits.
 
 ## Analyze a disconnected interval
 
