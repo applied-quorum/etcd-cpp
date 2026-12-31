@@ -82,3 +82,36 @@ message ClientTxnReply {
   bool succeeded = 2;
   repeated ClientOpReply responses = 3;
 }
+
+service Watch {
+  rpc Watch(stream ClientWatchRequest) returns (stream ClientWatchReply);
+}
+message ClientWatchRequest {
+  oneof request {
+    ClientCreate create = 1;
+    ClientCancel cancel = 2;
+  }
+}
+message ClientCreate {
+  bytes key = 1;
+  bytes range_end = 2;
+  int64 start_revision = 3;
+  bool progress_notify = 4;
+  int64 watch_id = 7;
+}
+message ClientCancel { int64 watch_id = 1; }
+message ClientEvent {
+  enum Kind { PUT = 0; DELETE = 1; }
+  Kind type = 1;
+  ClientEntry kv = 2;
+}
+message ClientWatchReply {
+  ClientHeader header = 1;
+  int64 watch_id = 2;
+  bool created = 3;
+  bool canceled = 4;
+  int64 compact_revision = 5;
+  string cancel_reason = 6;
+  bool fragment = 7;
+  repeated ClientEvent events = 11;
+}

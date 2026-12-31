@@ -1,6 +1,7 @@
 #pragma once
 
 #include <etcd/txn.hpp>
+#include <etcd/watch.hpp>
 
 #include <memory>
 #include <string_view>
@@ -26,6 +27,8 @@ class Client final {
   // Reports local ownership, not server reachability.
   [[nodiscard]] bool is_open() const noexcept;
   void close() noexcept;
+  // Streams own their endpoint independently after construction.
+  WatchStream watch_stream() const;
 
   Result<GetResponse> get(std::string_view key,
       GetOptions options = {}) const;
