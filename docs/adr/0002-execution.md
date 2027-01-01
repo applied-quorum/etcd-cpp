@@ -2,8 +2,8 @@
 
 Proposed for [issue #7](https://github.com/the123saurav/etcd-cpp/issues/7).
 Extends [ADR 0001](0001-transport.md) and informs [RFC 0001](../rfcs/0001-cancellation.md).
-The installed core currently exposes channel ownership. These execution paths
-are design proposals. No performance comparison has run.
+The installed core supports unary KV and transactions. Stream execution
+remains proposed. See [ADR 0003](0003-drain.md) for callback lifetime.
 
 ## Decision
 
