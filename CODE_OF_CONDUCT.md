@@ -37,7 +37,11 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement through an established private channel with the [maintainer](MAINTAINERS.md). If no channel is available or the report concerns the maintainer, use [GitHub Support](https://support.github.com/) for platform abuse. Avoid posting personal details in issues. All complaints will be reviewed and investigated promptly and fairly.
+To report harassment or other unacceptable behavior, email <appliedquorum@gmail.com> privately. The [maintainer](MAINTAINERS.md) receives these reports. Keep names, screenshots and incident details out of issues, discussions and pull requests.
+
+If no private channel is available or the report concerns the maintainer, use [GitHub Support](https://support.github.com/) for abuse on GitHub. For software vulnerabilities, follow the [security policy](SECURITY.md).
+
+All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
