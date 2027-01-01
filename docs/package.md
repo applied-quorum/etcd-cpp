@@ -1,7 +1,9 @@
-# Install and test the C++ client core
+# Build and install etcd-cpp
 
-This first package owns a single plaintext channel. It exposes no KV, watch,
-lease or authentication operations. Use disposable local endpoints only.
+The library exposes key-value operations, transactions and experimental
+prefix watches over a single plaintext gRPC channel. Use a disposable local
+endpoint. The public client does not yet support leases or authentication.
+See the [local example](../README.md) for a complete application.
 
 ## Build
 
