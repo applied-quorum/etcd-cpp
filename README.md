@@ -90,10 +90,31 @@ TLS, authentication and endpoint failover are [planned](https://github.com/appli
 | Method | What it checks |
 | --- | --- |
 | [P models](verification/cancellation) and [recovery scenarios](verification/recovery/README.md) | Bounded schedules for cancellation, write uncertainty, watch acknowledgement, reconnect and lease generations. |
+| [Trace checker](tests/trace.hpp) and [fixtures](tests/trace_contract.cpp) | Test-only C++17 checks for local lease renewals and terminal delivery. Incomplete observations are invalid evidence. |
 | [Deterministic simulation](verification/dst/README.md) | Replayable deadlines and delivery schedules. Differential tests compare selected histories with a disposable etcd member. |
 | [Package tests and Z3 models](docs/package.md) | Installed consumers, loopback transport behavior and abstract ownership and notification invariants. |
 
 These checks cover specific models and executions. They do not establish correctness for every C++ thread interleaving. [Trace conformance and a Lean cursor lemma](https://github.com/applied-quorum/etcd-cpp/issues/16) remain open. The [verification roadmap](BACKLOG.md#verification-sequence) describes the planned shared test infrastructure.
+
+### Check lease and cancellation traces
+
+```sh
+mkdir -p build
+c++ -std=c++17 tests/trace_contract.cpp -o build/trace_contract
+./build/trace_contract
+```
+
+The test observes the C++ lease owner and checks synthetic cancellation
+histories. For example, a renewal dispatched at tick 10 with a previous
+cutoff of 10 must be rejected. Accepting it fails the renewal rule.
+Omitting the decision makes the evidence invalid, even if the capture
+includes an end record.
+
+Version 1 uses in-memory records. Each source owns its operation IDs,
+monotonic clock and sequence numbers. A decision links to a reply, which
+links to its send and grant. The checker reports the rule, source and
+relevant sequence numbers. It does not compare clocks across sources,
+infer server expiry or verify transport delivery.
 
 ### Reproduce a watch handoff race
 
