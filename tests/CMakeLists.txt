@@ -96,3 +96,7 @@ if(ETCD_TEST_BINARY)
     "$<TARGET_FILE:watch_member>" "${ETCD_TEST_BINARY}")
   set_tests_properties(watch_member PROPERTIES TIMEOUT 50)
 endif()
+
+add_executable(lease_dst ../verification/dst/lease.cpp)
+target_compile_features(lease_dst PRIVATE cxx_std_17)
+add_test(NAME lease_dst COMMAND lease_dst)
