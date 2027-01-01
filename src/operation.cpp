@@ -1,4 +1,5 @@
 #include "operation.hpp"
+#include "channel.hpp"
 
 #include <array>
 #include <stdexcept>
@@ -31,6 +32,11 @@ std::optional<errc> classify(const grpc::Status& status) {
 // A reservation covers submission through callback destruction. Posting
 // cannot allocate or reject a result once an operation has been admitted.
 class DeliveryQueue {
+  struct Work {
+    std::shared_ptr<OperationState> op;
+    Retirement retire;
+  };
+
  public:
   static DeliveryQueue& instance() {
     static DeliveryQueue queue;
@@ -50,9 +56,9 @@ class DeliveryQueue {
     wake_.notify_one();
   }
 
-  void post(std::shared_ptr<OperationState> op) {
+  void post(std::shared_ptr<OperationState> op, Retirement retire = {}) {
     std::lock_guard lock(mutex_);
-    slots_[(head_ + count_) % slots_.size()] = std::move(op);
+    slots_[(head_ + count_) % slots_.size()] = Work{std::move(op), retire};
     ++count_;
     wake_.notify_one();
   }
@@ -71,27 +77,34 @@ class DeliveryQueue {
   void run() {
     on_worker = true;
     for (;;) {
-      std::shared_ptr<OperationState> op;
+      Work work;
       {
         std::unique_lock lock(mutex_);
         wake_.wait(lock, [this] { return count_ || (stopping_ && !reserved_); });
         if (!count_) return;
-        op = std::move(slots_[head_]);
+        work = std::move(slots_[head_]);
         head_ = (head_ + 1) % slots_.size();
         --count_;
       }
-      op->deliver();
+      if (work.op) work.op->deliver();
+      else work.retire.destroy(work.retire.object);
       release();
     }
   }
 
   std::mutex mutex_;
   std::condition_variable wake_;
-  std::array<std::shared_ptr<OperationState>, 1024> slots_;
+  std::array<Work, 1024> slots_;
   std::size_t head_ = 0, count_ = 0, reserved_ = 0;
   bool stopping_ = false;
   std::thread worker_;
 };
+
+void reserve_retirement() { DeliveryQueue::instance().reserve(); }
+
+void post_retirement(Retirement job) noexcept {
+  DeliveryQueue::instance().post({}, job);
+}
 
 void Group::add(const std::shared_ptr<OperationState>& op) {
   std::lock_guard lock(mutex_);

@@ -1,7 +1,8 @@
 # C++ client for etcd
 
 An independent C++ client for etcd v3, under development. The installable
-core supports blocking and asynchronous KV operations and transactions over plaintext gRPC.
+core supports blocking and asynchronous KV operations, transactions and
+experimental multiplexed prefix watches over plaintext gRPC.
 There is no supported release yet. Use disposable local endpoints only.
 
 ## Try the client core
@@ -57,7 +58,8 @@ auto result = client.txn(request);
 | [Results and errors](docs/rfcs/0002-results.md) | C++17 value and error handling. A lost write reply can carry an unknown outcome and the underlying cause. |
 | [KV](docs/rfcs/0003-kv.md) | Get, prefix and range reads, and Put. No automatic write replay. |
 | [Transactions](docs/rfcs/0004-transactions.md) | Conditional Get and Put branches. A lost reply can leave either branch’s writes uncertain. |
-| [Watches](https://github.com/the123saurav/etcd-cpp/issues/13) and [leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public APIs planned. Simulation and replay tests cover selected behaviors. |
+| [Prefix watches](docs/watches.md) | Application-driven stream, explicit reconnect, implicit or manual acknowledgement. One pending batch per subscription. |
+| [Leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public API planned. Simulation covers selected behaviors. |
 
 The [deterministic simulator](verification/dst/README.md) can replay a
 deadline race and compare revision, compaction and lease expiry histories

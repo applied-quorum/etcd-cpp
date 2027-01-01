@@ -77,3 +77,22 @@ if(ETCD_TEST_BINARY)
     "${ETCD_TEST_BINARY}")
   set_tests_properties(watch_handoff PROPERTIES TIMEOUT 50)
 endif()
+
+add_executable(watch_dst ../verification/dst/watch.cpp)
+target_link_libraries(watch_dst PRIVATE etcd::client)
+add_test(NAME watch_dst COMMAND watch_dst)
+
+add_executable(watch_stream watch_stream.cpp)
+target_include_directories(watch_stream PRIVATE "${PROJECT_BINARY_DIR}")
+target_link_libraries(watch_stream PRIVATE etcd::client gRPC::grpc++ protobuf::libprotobuf)
+add_test(NAME watch_stream COMMAND watch_stream)
+set_tests_properties(watch_stream PROPERTIES TIMEOUT 30)
+
+if(ETCD_TEST_BINARY)
+  add_executable(watch_member watch_member.cpp)
+  target_link_libraries(watch_member PRIVATE etcd::client Threads::Threads)
+  add_test(NAME watch_member COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/dst/watch_member.py"
+    "$<TARGET_FILE:watch_member>" "${ETCD_TEST_BINARY}")
+  set_tests_properties(watch_member PROPERTIES TIMEOUT 50)
+endif()

@@ -60,8 +60,10 @@ KeyValue entry(wire::ClientEntry& kv) {
           kv.create_revision(), kv.mod_revision(), kv.version(), kv.lease()};
 }
 
+}  // namespace
+
 // Carry through trailing 0xff bytes. A single NUL is etcd's open end.
-std::string prefix_end(std::string_view key) {
+std::string detail::prefix_end(std::string_view key) {
   std::string end(key);
   while (!end.empty() && static_cast<unsigned char>(end.back()) == 0xff)
     end.pop_back();
@@ -70,6 +72,7 @@ std::string prefix_end(std::string_view key) {
   return end;
 }
 
+namespace {
 template <class T>
 class Call final : public detail::OperationState {
   static constexpr bool write = std::is_same_v<T, PutResponse>;
@@ -202,7 +205,7 @@ auto launch(const Endpoint* endpoint, std::string_view key, std::string_view ext
   } else {
     valid = options.revision >= 0;
     request.set_revision(options.revision);
-    if (selection == Selection::prefix) request.set_range_end(prefix_end(key));
+    if (selection == Selection::prefix) request.set_range_end(detail::prefix_end(key));
     if (selection == Selection::range) {
       valid = valid && key < extra;
       if (valid) request.set_range_end(extra.data(), extra.size());
@@ -236,7 +239,8 @@ struct Write {
 
 struct Client::Impl : Endpoint {
   Impl(std::shared_ptr<grpc::Channel> channel, std::chrono::milliseconds timeout)
-      : Endpoint{wire::KV::NewStub(channel), timeout} {}
+      : Endpoint{wire::KV::NewStub(channel), timeout}, transport(std::move(channel)) {}
+  std::shared_ptr<grpc::Channel> transport;
   ~Impl() { group->cancel_all(); }
 };
 
@@ -259,6 +263,10 @@ Client& Client::operator=(Client&& other) noexcept {
 Client::~Client() = default;
 bool Client::is_open() const noexcept { return static_cast<bool>(impl_); }
 void Client::close() noexcept { impl_.reset(); }
+WatchStream Client::watch_stream() const {
+  if (!impl_) throw std::system_error(errc::closed);
+  return detail::WatchFactory::make(impl_->transport);
+}
 
 Result<GetResponse> Client::get(std::string_view key,
     GetOptions o) const {

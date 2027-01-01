@@ -23,7 +23,7 @@ add_custom_command(
     --plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>
     --cpp_out=. --grpc_out=. -I "${CMAKE_CURRENT_SOURCE_DIR}/src" etcd_kv.proto
   DEPENDS src/etcd_kv.proto protobuf::protoc gRPC::grpc_cpp_plugin VERBATIM)
-add_library(etcd_client src/client.cpp src/unary.cpp src/result.cpp src/operation.cpp
+add_library(etcd_client src/watch.cpp src/client.cpp src/unary.cpp src/result.cpp src/operation.cpp
   etcd_kv.pb.cc etcd_kv.grpc.pb.cc)
 target_include_directories(etcd_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_library(etcd::client ALIAS etcd_client)
