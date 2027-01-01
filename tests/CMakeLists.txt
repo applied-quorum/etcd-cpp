@@ -100,3 +100,7 @@ endif()
 add_executable(lease_dst ../verification/dst/lease.cpp)
 target_compile_features(lease_dst PRIVATE cxx_std_17)
 add_test(NAME lease_dst COMMAND lease_dst)
+
+add_executable(trace_contract trace_contract.cpp)
+target_compile_features(trace_contract PRIVATE cxx_std_17)
+add_test(NAME trace_contract COMMAND trace_contract)
