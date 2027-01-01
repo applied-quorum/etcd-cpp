@@ -93,7 +93,7 @@ TLS, authentication and endpoint failover are [planned](https://github.com/appli
 | [Deterministic simulation](verification/dst/README.md) | Replayable deadlines and delivery schedules. Differential tests compare selected histories with a disposable etcd member. |
 | [Package tests and Z3 models](docs/package.md) | Installed consumers, loopback transport behavior and abstract ownership and notification invariants. |
 
-These checks cover specific models and executions. They do not establish correctness for every C++ thread interleaving. [Trace conformance and a Lean cursor lemma](https://github.com/applied-quorum/etcd-cpp/issues/16) remain open.
+These checks cover specific models and executions. They do not establish correctness for every C++ thread interleaving. [Trace conformance and a Lean cursor lemma](https://github.com/applied-quorum/etcd-cpp/issues/16) remain open. The [verification roadmap](BACKLOG.md#verification-sequence) describes the planned shared test infrastructure.
 
 ### Reproduce a watch handoff race
 
