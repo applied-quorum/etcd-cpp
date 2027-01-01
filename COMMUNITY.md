@@ -15,7 +15,22 @@ Defer Google Groups until contributors need a mailing list. Keep one backlog in 
 
 Confirm publication rights and the [maintainer roster](MAINTAINERS.md). Check that Issues is enabled, prepare the Discussions categories and assign a moderator. The maintainer monitors the conduct inbox listed in the [code of conduct](CODE_OF_CONDUCT.md). Retest it whenever the contact changes. Add a second release custodian when available.
 
+### Discussion categories and moderation
+
+The [maintainer](MAINTAINERS.md) moderates Discussions. Start with these categories.
+
+| Category | Format | Use |
+| --- | --- | --- |
+| Q&A | Question and answer | Ask about builds, API behavior and recovery. Mark a verified answer. |
+| Ideas | Open discussion | Discuss proposals before opening an implementation issue. |
+| Adopter reports | Open discussion | Share integration results with versions, reproducible steps and sanitized logs. |
+| Announcements | Announcement | Maintainers post release notes and project updates. |
+
+Link duplicates to the original thread. Move reproducible bugs to Issues and link back. If someone posts private material, limit its exposure first, then direct them to the relevant private route. Never quote it in a moderation note.
+
 ## Once public, before announcing
+
+Protect `master` against deletion and force pushes. Require pull requests and passing CI checks, including for administrators. Keep mandatory approvals at zero while there is only one maintainer.
 
 Enable Discussions and GitHub private vulnerability reporting. Explain that discussions are public. If a thread needs moderation, explain the reason for locking it without repeating sensitive material. A lock prevents replies but leaves existing content visible.
 

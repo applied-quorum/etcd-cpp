@@ -59,7 +59,7 @@ auto result = client.txn(request);
 | [KV](docs/rfcs/0003-kv.md) | Get, prefix and range reads, and Put. No automatic write replay. |
 | [Transactions](docs/rfcs/0004-transactions.md) | Conditional Get and Put branches. A lost reply can leave either branch’s writes uncertain. |
 | [Prefix watches](docs/watches.md) | Application-driven stream, explicit reconnect, implicit or manual acknowledgement. One pending batch per subscription. |
-| [Leases](https://github.com/the123saurav/etcd-cpp/issues/14) | Public API planned. Simulation covers selected behaviors. |
+| [Leases](https://github.com/applied-quorum/etcd-cpp/issues/14) | Public API planned. Simulation covers selected behaviors. |
 
 The [deterministic simulator](verification/dst/README.md) can replay a
 deadline race and compare revision, compaction and lease expiry histories
