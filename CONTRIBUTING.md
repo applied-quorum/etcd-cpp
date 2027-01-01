@@ -5,6 +5,21 @@ issue. Branch from `master` and open a focused pull request. Run the
 [local checks](README.md) and document the workload and limits of your tests.
 Keep build output in `build/`. Use synthetic data and remove secrets from logs.
 
+## Local checks
+
+Run the documentation and backlog checks from the repository root. The watch replay requires a C++17 compiler and runs offline.
+
+```sh
+python3 tools/check.py
+mkdir -p build
+c++ -std=c++17 tests/watch_replay.cpp -o build/watch
+./build/watch
+```
+
+For client changes, follow the [build and test instructions](docs/package.md). Include the compiler, dependency versions and exact test commands in the pull request. State which tests require a running etcd member.
+
+For changes to failure handling, identify the safety property at stake. Include a [replayable schedule](verification/dst/README.md) where applicable. If the change affects a [recovery invariant](verification/recovery/README.md), update the model and describe its bounds and assumptions.
+
 ## Contribution rights
 
 Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
