@@ -1,23 +1,27 @@
-# C++ client for etcd
+# etcd-cpp
 
-An independent C++ client for etcd v3, under development. The installable
-core supports blocking and asynchronous KV operations, transactions and
-experimental multiplexed prefix watches over plaintext gRPC.
-There is no supported release yet. Use disposable local endpoints only.
+[![Client package](https://github.com/applied-quorum/etcd-cpp/actions/workflows/package.yml/badge.svg?branch=master)](https://github.com/applied-quorum/etcd-cpp/actions/workflows/package.yml)
+[![Repository checks](https://github.com/applied-quorum/etcd-cpp/actions/workflows/check.yml/badge.svg?branch=master)](https://github.com/applied-quorum/etcd-cpp/actions/workflows/check.yml)
+[![Simulated and real etcd](https://github.com/applied-quorum/etcd-cpp/actions/workflows/differential.yml/badge.svg?branch=master)](https://github.com/applied-quorum/etcd-cpp/actions/workflows/differential.yml)
 
-## Try the client core
+**etcd-cpp** is an independent C++ client for etcd v3. It provides blocking and asynchronous key-value operations, conditional transactions and multiplexed prefix watches. Applications can use C++17, C++20 or C++23. Building the library requires C++20.
 
-Build the library with C++20. Applications can use C++17, C++20 or C++23.
-Follow the [package guide](docs/package.md) for Linux and macOS dependencies,
-installation and standalone CMake builds.
+> **Experimental.** The client uses plaintext gRPC. Use a disposable local etcd instance only. There is no supported release yet, and the API may change.
 
-In your application’s CMake project, link the installed target after
-defining your executable.
+[Installation](docs/package.md) · [Watch guide](docs/watches.md) · [Design](docs/DESIGN.md) · [Roadmap](BACKLOG.md) · [Contributing](CONTRIBUTING.md)
 
-```cmake
-find_package(etcdClient CONFIG REQUIRED)
-target_link_libraries(example PRIVATE etcd::client)
+## Write and read a key
+
+Install the [build dependencies](docs/package.md) first. On Debian 12 with the pinned dependencies, run the following from the repository root. For macOS, see the package guide for the system dependency option.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$PWD/build/prefix"
 ```
+
+Start a disposable etcd member on `127.0.0.1:2379`. Save the following as `main.cpp` in a separate directory. It overwrites `demo/key` and exits with status zero if the read returns `hello`.
 
 ```cpp
 #include <etcd/client.hpp>
@@ -31,15 +35,33 @@ int main() {
 }
 ```
 
-Construction returns without waiting for the server. `is_open()` reports
-whether the handle owns a channel. This example writes to a disposable local
-member. A timeout after dispatch can leave a write's outcome unknown.
-See the [KV guide](docs/rfcs/0003-kv.md) for deadlines, async callbacks and drain.
+Create a `CMakeLists.txt` alongside it.
 
-## Conditional writes
+```cmake
+cmake_minimum_required(VERSION 3.22)
+project(example LANGUAGES CXX)
+find_package(etcdClient CONFIG REQUIRED)
+add_executable(example main.cpp)
+target_compile_features(example PRIVATE cxx_std_17)
+target_link_libraries(example PRIVATE etcd::client)
+```
+
+Configure the example with the absolute path to the installation prefix.
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/absolute/path/to/etcd-cpp/build/prefix
+cmake --build build
+./build/example
+```
+
+## Failure semantics
+
+A client can own a channel before the server is reachable. `is_open()` reports channel ownership. If a write times out after dispatch, etcd may already have committed it. Check for [`outcome_unknown`](docs/rfcs/0002-results.md) before deciding how to recover. The client never automatically replays writes.
+
+### Conditional writes
 
 With the same client, create a key only if absent. On a comparison mismatch,
-the server returns the current entry. Check the Result before reading the
+the server returns the current entry. Check the `Result` before reading the
 branch flag. The [complete example](docs/rfcs/0004-transactions.md) handles both branches.
 
 ```cpp
@@ -50,7 +72,7 @@ auto request = etcd::Txn{}
 auto result = client.txn(request);
 ```
 
-## What works today
+## API coverage
 
 | Area | Status |
 | --- | --- |
@@ -61,33 +83,19 @@ auto result = client.txn(request);
 | [Prefix watches](docs/watches.md) | Application-driven stream, explicit reconnect, implicit or manual acknowledgement. One pending batch per subscription. |
 | [Leases](https://github.com/applied-quorum/etcd-cpp/issues/14) | Public API planned. Simulation covers selected behaviors. |
 
-The [deterministic simulator](verification/dst/README.md) can replay a
-deadline race and compare revision, compaction and lease expiry histories
-with a disposable etcd member. The KV schedule test exercises the same
-deadline and certainty decisions used by the installed client.
+TLS, authentication and endpoint failover are [planned](https://github.com/applied-quorum/etcd-cpp/issues/15). For callback lifetimes and shutdown behavior, see the [cancellation contract](docs/rfcs/0001-cancellation.md).
 
-The following example handles a simulated lost reply without contacting a server.
+## Verification
 
-```cpp
-#include <etcd/result.hpp>
+| Method | What it checks |
+| --- | --- |
+| [P models](verification/cancellation) and [recovery scenarios](verification/recovery/README.md) | Bounded schedules for cancellation, write uncertainty, watch acknowledgement, reconnect and lease generations. |
+| [Deterministic simulation](verification/dst/README.md) | Replayable deadlines and delivery schedules. Differential tests compare selected histories with a disposable etcd member. |
+| [Package tests and Z3 models](docs/package.md) | Installed consumers, loopback transport behavior and abstract ownership and notification invariants. |
 
-int increment(int revision) { return revision + 1; }
+These checks cover specific models and executions. They do not establish correctness for every C++ thread interleaving. [Trace conformance and a Lean cursor lemma](https://github.com/applied-quorum/etcd-cpp/issues/16) remain open.
 
-int main() {
-    etcd::Result<int> revision(etcd::Error::unknown(etcd::errc::deadline_exceeded));
-    auto next = revision.transform(increment);
-    if (next) return 1;
-    auto error = next.error();
-    return error.code() == etcd::errc::outcome_unknown &&
-           error.cause() == etcd::errc::deadline_exceeded ? 0 : 1;
-}
-```
-
-The [P recovery suite](verification/recovery/README.md) checks watch
-acknowledgement, reconnect, cancellation, drain and lease generations.
-It includes deliberately broken controls and a live snapshot handoff test.
-
-## Try the watch model
+### Reproduce a watch handoff race
 
 A service reads a prefix at revision 41. Before its watch starts, another
 writer deletes a key at revision 42. A watch that starts at the current
@@ -107,7 +115,7 @@ from revision 42. It also checks that a compacted cursor signals a new
 snapshot. It runs offline. See the [live handoff and revoke observations](MOTIVATION.md)
 for the corresponding protocol checks and their limits.
 
-## Analyze a disconnected interval
+## Offline recovery tools
 
 The [C++17 watch gap helper](docs/watch-gap.md) compares two snapshots of a
 single key. It reports possible mutation counts, uninterrupted presence and
@@ -119,11 +127,11 @@ a conditional write across multiple keys could fit a single revision. It
 works from complete checkpoints after compaction. It cannot identify the
 writer and never retries a request.
 
-## Where to start
+## Project resources
 
 - [Experiments](MOTIVATION.md) and [roadmap with issue links](BACKLOG.md)
 - [Design](docs/DESIGN.md), [cancellation RFC](docs/rfcs/0001-cancellation.md) and [transport decision](docs/adr/0001-transport.md)
-- [Community channels and launch checklist](COMMUNITY.md)
+- [Community and reporting channels](COMMUNITY.md)
 - [Contributing](CONTRIBUTING.md), [maintainers](MAINTAINERS.md), [conduct](CODE_OF_CONDUCT.md) and [security](SECURITY.md)
 
 ## Licensing

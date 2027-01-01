@@ -4,7 +4,7 @@
 
 Build a small, reliable client for the etcd v3 API. A C++17 application should be able to watch a prefix, survive a reconnect and shut down within a deadline without owning a network thread per key. C++20 and C++23 callers should share the same engine.
 
-> **First milestone.** Reproduce a slow lease revocation and a missed watch update against the existing client. Capture the exact environment, raw traces and a control run. Use those cases to judge the design before expanding the API.
+> **Scope.** This design describes the target architecture. See the [README](../README.md) for implemented operations and the [roadmap](../BACKLOG.md) for outstanding work. The [initial experiments](../MOTIVATION.md) document the lease revocation and watch handoff cases.
 
 ### Decisions for the first implementation
 
@@ -13,7 +13,7 @@ Build a small, reliable client for the etcd v3 API. A C++17 application should b
 | Language | C++17 core headers, C++20 implementation, optional coroutine headers. Test consumers in all three modes. |
 | Wire protocol | Native etcd v3 over gRPC C++ and Protobuf. Isolate both libraries in a replaceable adapter. |
 | Runtime | Direct unary dispatch, serialized watch and lease state, bounded admission and pluggable execution. |
-| Verification | P models, deterministic simulation of the production core, real cluster tests and selected Lean proofs. |
+| Verification | P models, deterministic simulation of the production core, real cluster tests and planned Lean proofs. |
 | Distribution | CMake package and pkg-config first. Provide Conan and vcpkg recipes after consumer tests pass. |
 | Adoption | Prioritize Pitaya shutdown, NIXL watch scaling and xLLM packaging. No migration commitments yet. |
 
@@ -356,8 +356,7 @@ Request feedback early. Make migration optional. Record an organization as an ad
 | GitHub repository | README, design, motivation, RFCs, architecture decision records (ADRs), test traces, release notes and reproducible scripts. Render docs with MkDocs and Doxygen later. |
 | Issues and [Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects) | One issue per testable outcome. Track area, priority, owner, dependencies, milestone and evidence. Board columns are Backlog, Ready, Active, Review and Done. |
 | [GitHub Discussions](https://docs.github.com/en/discussions/managing-discussions-for-your-community/managing-categories-for-discussions) | Q&A, design ideas, adopter reports and announcements. Convert actionable work to issues. |
-| [Google Groups](https://support.google.com/groups/answer/2464926?hl=en) | One developer mailing list with searchable public history, member posting and moderated first posts. Announce RFCs and releases. Link to the review thread. |
-| Private channel | Security reports and conduct concerns. Configure a private reporting route and designate responders before public launch. |
+| Private reports | Follow the [security policy](../SECURITY.md) or [code of conduct](../CODE_OF_CONDUCT.md). The [community guide](../COMMUNITY.md) describes moderation and channel verification. |
 
 ### Proposed RFC process
 
