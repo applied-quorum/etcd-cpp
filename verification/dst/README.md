@@ -95,3 +95,27 @@ This subset omits nested transactions, streaming delivery, election and
 replication, authentication and wire-level failures. Real-member comparison
 covers sequential histories. It does not establish equivalence for arbitrary
 concurrent executions or validate a production retry policy.
+
+## Local lease authority
+
+Run the serialized C++ owner with virtual time, without etcd or gRPC.
+
+```sh
+mkdir -p build
+c++ -std=c++17 verification/dst/lease.cpp -o build/lease
+./build/lease
+```
+
+Only healthy owners can admit dependent work. Sample the clock immediately
+before admission and on reply dispatch. A paused owner may have missed its
+timer. At the cutoff, even a queued successful reply cannot restore authority.
+Suspicion before the cutoff is reversible. Only a fresh grant starts a new
+generation after loss. Each owner permits one pending refresh and rejects
+retired attempts within the same generation.
+
+The test permutes six events after local timeout and confirmed loss, then
+checks the exact new cutoff. It also probes the old cutoff and retry races.
+The [P model](../recovery/Lease.p) abstracts timeliness and generation changes.
+The C++ test additionally checks concrete deadline comparisons and attempt IDs.
+Neither validates TTL estimation, stream routing or remote fencing. A protected
+resource must still reject stale writes.
