@@ -280,6 +280,87 @@ Compare the model with real etcd on small operation histories. Require outputs t
 | Native concurrency | GoogleTest and GoogleMock, separate ASan/UBSan and TSan builds, libFuzzer on malformed responses and event sequences. |
 | Real clusters | Run Docker Compose with three etcd nodes. Use Toxiproxy and Linux tc netem for faults. Test TLS, auth renewal and rolling upgrades. |
 
+### Shared verification infrastructure
+
+**Proposed work.** Reuse the [deterministic scheduler and member harness](../verification/dst/README.md),
+the [recovery models](../verification/recovery/README.md) and the existing
+scripted gRPC tests. Start with two lifecycles, lease renewal and cancellation.
+Keep trace collection in test builds and adapters. Production calls should
+incur no additional allocations, locks, branches or logging.
+
+#### A shared contract and independent checks
+
+[V03](https://github.com/applied-quorum/etcd-cpp/issues/39) defines a versioned record of observations. Each source supplies
+a run ID, a source ID, contiguous sequence numbers and a completion record
+with the expected count. Each event carries a kind and the operation or
+owner it concerns. Include generation, attempt, revision, monotonic clock
+domain and causal references when required by the event. Use synthetic
+identifiers. Omit payloads, keys, credentials and tokens.
+
+Validate required sources, schema, sequence continuity, causal references
+and completion before judging a run. Missing evidence makes the trace
+invalid. A complete trace can pass or violate a named rule. On failure,
+report the rule and the events that establish it. Derive expected outcomes
+from observations independently of the implementation. Never call the
+client transition function to compute the expected result.
+
+**Example.** A local grant for generation 7 sets a cutoff at tick 10.
+Attempt 1 starts at tick 3. The owner pauses and handles its reply at
+tick 12 before handling the timer. Compare dispatch time to the previous
+cutoff in the same clock domain. Even a reply offering a later cutoff
+cannot restore authority at or beyond tick 10. A recorded transition to
+healthy violates the rule. An explicit rejection with authority disabled
+passes this case. A missing decision is incomplete evidence. This check
+says nothing about server expiry or the correctness of the original cutoff.
+
+For cancellation, correlate the request, cancellation and terminal delivery
+by operation ID. Two terminal deliveries violate the contract even if their
+results match. A cancellation request alone does not determine which result
+wins a race with completion.
+
+#### Scenarios and execution environments
+
+[V04](https://github.com/applied-quorum/etcd-cpp/issues/40) separates named actions, required observations and capabilities
+from their execution. Save the seed, scheduler choices, build identity,
+configuration and schema version. An unsupported case is visible in the
+coverage report and cannot satisfy a required check.
+
+| Environment | What it can establish | Boundary |
+|---|---|---|
+| P | Allowed event orderings within stated model bounds | Maintain independent transitions and monitors. |
+| Deterministic C++ | Real core decisions under controlled time and scheduling | Replay a saved schedule without depending on wall time. |
+| [V05](https://github.com/applied-quorum/etcd-cpp/issues/41) scripted gRPC peer | Request receipt, delayed replies, cancellation and stream resets through generated stubs | A peer sending a reply does not establish client delivery. |
+| [V06](https://github.com/applied-quorum/etcd-cpp/issues/42) native or Docker etcd | Public client behavior and independent observations of server state | Isolate ports and data, verify readiness and version, then clean up even on failure. |
+| [V07](https://github.com/applied-quorum/etcd-cpp/issues/43) fault supervisor | Directional stalls, disconnects and client pauses during live operations | Require evidence the fault occurred. Control a disposable child from outside the paused process. |
+
+Use a scripted peer to withhold one specific RPC reply. A TCP proxy can
+stall a connection carrying several streams. Record which fault actually
+ran. Keep a healthy control and bound waits and teardown.
+
+#### Comparing and retaining evidence
+
+[V08](https://github.com/applied-quorum/etcd-cpp/issues/44) compares permitted outcomes and causal order across layers.
+Use explicit links between sources. Never sort unrelated clocks into a
+global history. Normalize revision relationships while preserving gaps.
+Report the earliest supported divergence or missing observation.
+[V01](https://github.com/applied-quorum/etcd-cpp/issues/16) owns the P property review and Lean cursor lemma.
+
+[V09](https://github.com/applied-quorum/etcd-cpp/issues/45) reduces a failure while preserving causal prerequisites and the
+same violated rule. Keep a sanitized regression fixture. Report exact
+deterministic replay separately from live reproduction attempts and their
+success rate.
+
+### Coverage by client feature
+
+| Feature | Example property | Additional evidence |
+|---|---|---|
+| Reads | Respect requested revision and consistency | Compare with a controlled member history. |
+| Writes and transactions | A lost reply alone cannot prove failure | Suppress a response after commit and independently inspect server state. |
+| Watches | Never resume beyond an unacknowledged revision | Exercise replay, compaction and reconnect with slow callbacks. |
+| Leases | No stale generation or late reply can restore local authority | Test paused dispatch and actual attached-key expiry separately. |
+| Cancellation and shutdown | One terminal completion and no callback after successful drain | Race completion, cancellation and close under native sanitizers. |
+| Failover and authentication | Preserve the call budget and reject invalid credentials | Use a disposable cluster with endpoint changes and credential rotation. |
+
 ### Required failure cases
 
 | Fault | Acceptance criterion |
@@ -324,6 +405,13 @@ Use Google Benchmark for local operations and an independent load driver for end
 ---
 
 ## 12 · Delivery plan and adoption
+
+The [verification track](../BACKLOG.md#verification-sequence) spans milestones.
+Begin with V03 before extending lease transport. Reuse the same scenario
+definitions locally and in CI. Target a single disposable member and fast
+checks per pull request, then schedule three-member Docker runs, process
+pauses and longer fault campaigns on Linux. Check that required integration
+tests actually ran. Keep native member support for hosts without Docker.
 
 Planning estimate for one experienced contributor at 15–20 hours a week. Treat 20 weeks as a review horizon. Readiness depends on passing gates and obtaining independent feedback.
 
