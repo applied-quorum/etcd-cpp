@@ -123,6 +123,7 @@ writer and never retries a request.
 
 - [Experiments](MOTIVATION.md) and [roadmap with issue links](BACKLOG.md)
 - [Design](docs/DESIGN.md), [cancellation RFC](docs/rfcs/0001-cancellation.md) and [transport decision](docs/adr/0001-transport.md)
+- [Community channels and launch checklist](COMMUNITY.md)
 - [Contributing](CONTRIBUTING.md), [maintainers](MAINTAINERS.md), [conduct](CODE_OF_CONDUCT.md) and [security](SECURITY.md)
 
 ## Licensing
