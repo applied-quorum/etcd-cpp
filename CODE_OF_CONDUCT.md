@@ -37,7 +37,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-To report harassment or other unacceptable behavior, email [appliedquorum@gmail.com](mailto:appliedquorum@gmail.com) privately. The [maintainer](MAINTAINERS.md) receives these reports. Keep names, screenshots and incident details out of issues, discussions and pull requests.
+To report harassment or other unacceptable behavior, email <appliedquorum@gmail.com> privately. The [maintainer](MAINTAINERS.md) receives these reports. Keep names, screenshots and incident details out of issues, discussions and pull requests.
 
 If no private channel is available or the report concerns the maintainer, use [GitHub Support](https://support.github.com/) for abuse on GitHub. For software vulnerabilities, follow the [security policy](SECURITY.md).
 
