@@ -1,7 +1,7 @@
 # Community launch checklist
 
 Track launch readiness in [#5](https://github.com/applied-quorum/etcd-cpp/issues/5).
-The checks below are pending. Keep unverified contacts out of public posts.
+The conduct inbox passed its two-account email test. The two GitHub checks are pending. Keep unverified contacts out of public posts.
 
 ## Where to go
 
@@ -13,7 +13,7 @@ Defer Google Groups until contributors need a mailing list. Keep one backlog in 
 
 ## Before publication
 
-Confirm publication rights and the [maintainer roster](MAINTAINERS.md). Check that Issues is enabled, prepare the Discussions categories and assign a moderator. Designate a maintainer to monitor a dedicated conduct inbox. Test it before listing the address in the code of conduct. Add a second release custodian when available.
+Confirm publication rights and the [maintainer roster](MAINTAINERS.md). Check that Issues is enabled, prepare the Discussions categories and assign a moderator. The maintainer monitors the conduct inbox listed in the [code of conduct](CODE_OF_CONDUCT.md). Retest it whenever the contact changes. Add a second release custodian when available.
 
 ## Once public, before announcing
 
@@ -25,7 +25,7 @@ Use a separate non-owner account and synthetic text only. For both private tests
 
 | Check | Procedure | Date | Result |
 | --- | --- | --- | --- |
-| Conduct inbox, before publication | A non-owner sends a harmless message. The designated responder replies from the inbox. The sender confirms a private reply from the intended address. | — | Pending |
+| Conduct inbox, before publication | A sender used a separate account for a synthetic report. The responder acknowledged it from the designated inbox. The sender received the reply in the original thread with the expected display name and no other visible recipients. | 2026-12-31 (Pacific) | Passed |
 | Discussions, once public | A non-owner starts a test discussion. A moderator locks it. The author confirms replies are blocked, then posts a reply after the moderator unlocks it. | — | Pending |
 | Vulnerability reporting, once public | A non-owner submits a clearly labelled test through GitHub's private reporting form. A maintainer acknowledges it privately and the reporter confirms receipt. | — | Pending |
 
