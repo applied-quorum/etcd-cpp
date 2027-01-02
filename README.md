@@ -116,6 +116,38 @@ links to its send and grant. The checker reports the rule, source and
 relevant sequence numbers. It does not compare clocks across sources,
 infer server expiry or verify transport delivery.
 
+### Replay a simulated failure
+
+From a configured test build, run the same [scenario checks](tests/scenario_test.cmake)
+as CI. The C++20 test executable uses the virtual scheduler, simulated member
+and client decision code. It needs no running etcd service.
+
+```sh
+cmake --build build --target scenario_dst
+ctest --test-dir build -R '^scenario_dst$' --output-on-failure --no-tests=error
+build/tests/scenario_dst --record paused-owner 1 build/lease.manifest
+build/tests/scenario_dst --replay build/lease.manifest
+```
+
+In `paused-owner` the member renews at 3 ms but the owner processes the reply
+at 12 ms, after its 10 ms cutoff. In `cancel-race` both cancellation and
+completion are ready at 5 ms. The `double-delivery` negative control injects
+an extra callback only when cancellation wins. Seed 1 reproduces the
+`call.single_terminal` violation. Seed 2 exercises the opposite order.
+
+```sh
+# Both commands intentionally exit 1.
+build/tests/scenario_dst --record double-delivery 1 build/failure.manifest
+build/tests/scenario_dst --replay build/failure.manifest
+```
+
+Replay consumes the saved choices and checks build identity, configuration,
+eligible events, observations and the final trace verdict. Exit codes are
+0 for pass, 1 for a rule violation, 2 for invalid evidence or replay mismatch
+and 3 for a required capability the adapter lacks. For example, `live-pause`
+requires process control and cannot pass in simulation. These scenarios
+exercise serialized decisions, without scheduling real threads or gRPC.
+
 ### Reproduce a watch handoff race
 
 A service reads a prefix at revision 41. Before its watch starts, another
