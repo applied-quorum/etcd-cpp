@@ -104,3 +104,22 @@ add_test(NAME lease_dst COMMAND lease_dst)
 add_executable(trace_contract trace_contract.cpp)
 target_compile_features(trace_contract PRIVATE cxx_std_17)
 add_test(NAME trace_contract COMMAND trace_contract)
+
+add_executable(scenario_dst scenario.cpp)
+target_compile_features(scenario_dst PRIVATE cxx_std_20)
+# Refresh replay identity when the simulation or the checked decisions change.
+set(scenario_inputs "")
+foreach(input IN ITEMS scenario.cpp trace.hpp ../src/lease_state.hpp
+    ../src/unary_decision.hpp ../verification/dst/store.hpp ../verification/dst/scheduler.hpp)
+  set(path "${CMAKE_CURRENT_SOURCE_DIR}/${input}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+  file(SHA256 "${path}" digest)
+  string(APPEND scenario_inputs "${digest}")
+endforeach()
+string(SHA256 scenario_id "${scenario_inputs}:${CMAKE_CXX_FLAGS}")
+set(toolchain "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}")
+target_compile_definitions(scenario_dst PRIVATE
+  SCENARIO_BUILD="${toolchain}-$<CONFIG>-${scenario_id}")
+add_test(NAME scenario_dst COMMAND "${CMAKE_COMMAND}"
+  "-DRUNNER=$<TARGET_FILE:scenario_dst>" -P "${CMAKE_CURRENT_SOURCE_DIR}/scenario_test.cmake")
+set_tests_properties(scenario_dst PROPERTIES TIMEOUT 30)
